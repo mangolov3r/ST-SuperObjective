@@ -1195,7 +1195,7 @@
     background: var(--bg-row-hover);
 }
 
-.objective-board .objective-task-item:has(.objective-task-highlight) {
+.objective-board .objective-task-item:has(> .qb-task-row .objective-task-highlight) {
     background: var(--bg-current);
     border-color: var(--c-accent);
     box-shadow: var(--sh-current);
@@ -1753,7 +1753,7 @@
     border-bottom-color: var(--c-line);
 }
 
-.objective-board[data-qb-theme='glass'] .objective-task-item:has(.objective-task-highlight) {
+.objective-board[data-qb-theme='glass'] .objective-task-item:has(> .qb-task-row .objective-task-highlight) {
     border-color: var(--c-line-strong);
 }
 
@@ -2031,7 +2031,7 @@
     border-color: #e8a0a8;
 }
 
-.objective-board[data-qb-theme='gryffindor'] .objective-task-item:has(.objective-task-highlight) {
+.objective-board[data-qb-theme='gryffindor'] .objective-task-item:has(> .qb-task-row .objective-task-highlight) {
     border-color: #c8374a;
 }
 
@@ -2194,7 +2194,7 @@
     border: 2px dashed #1f7a4d;
 }
 
-.objective-board[data-qb-theme='christmas'] .objective-task-item:nth-child(odd):not(.is-done):not(:has(.objective-task-highlight)) {
+.objective-board[data-qb-theme='christmas'] .objective-task-item:nth-child(odd):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
     background: #fffafa;
 }
 
@@ -2334,7 +2334,7 @@
     border: 2.5px dashed #e3c3a0;
 }
 
-.objective-board[data-qb-theme='bear'] .objective-task-item:nth-child(even):not(.is-done):not(:has(.objective-task-highlight)) {
+.objective-board[data-qb-theme='bear'] .objective-task-item:nth-child(even):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
     background: #fffaf3;
 }
 
@@ -2459,27 +2459,27 @@
 }
 
 /* 알록달록 파스텔 행 */
-.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 1):not(.is-done):not(:has(.objective-task-highlight)) {
+.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 1):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
     background: #fff1f8;
     border-color: #ffd3e8;
 }
 
-.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 2):not(.is-done):not(:has(.objective-task-highlight)) {
+.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 2):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
     background: #eff7ff;
     border-color: #cfe5ff;
 }
 
-.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 3):not(.is-done):not(:has(.objective-task-highlight)) {
+.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 3):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
     background: #fffbe6;
     border-color: #fff0a8;
 }
 
-.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n):not(.is-done):not(:has(.objective-task-highlight)) {
+.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
     background: #f1fcf6;
     border-color: #c9f1dc;
 }
 
-.objective-board[data-qb-theme='candy'] .objective-task-item:has(.objective-task-highlight) {
+.objective-board[data-qb-theme='candy'] .objective-task-item:has(> .qb-task-row .objective-task-highlight) {
     border-color: #ffd94d;
 }
 
@@ -3052,4 +3052,48 @@
     display: flex;
     justify-content: flex-end;
     margin-top: 6px;
+}
+
+
+/* ---------- 하위 목표 접기/펴기 (ko.16.2) ---------- */
+.objective-board .qb-subtree {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    min-width: 0;
+    margin: 4px 0 0 12px;
+    padding: 6px 0 0 10px;
+    border-left: 2px solid var(--c-line);
+}
+
+.objective-board .qb-subtree[hidden] {
+    display: none !important;
+}
+
+.objective-board .qb-sub-list:empty {
+    display: none;
+}
+
+.objective-board .qb-sub-list .objective-task-item {
+    margin-bottom: 5px;
+}
+
+.objective-board .qb-sub-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.objective-board .qb-task-tools .qb-expanded {
+    color: var(--c-accent-ink);
+    background: var(--c-accent-soft);
+}
+
+.objective-board .qb-sub-count {
+    flex: none;
+    padding: 0 6px;
+    color: var(--c-done-ink);
+    font-size: 10px;
+    line-height: 22px;
+    font-variant-numeric: tabular-nums;
 }

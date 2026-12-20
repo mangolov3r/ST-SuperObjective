@@ -21,6 +21,8 @@ const MODULE_NAME = 'SuperObjective';
 let taskTree = null;
 let currentChatId = '';
 let currentObjective = null;
+// 펼쳐 둔 목표 id 모음. null이면 아직 직접 건드린 적이 없어서 진행 중인 목표가 든 갈래만 펼쳐요.
+let expandedTaskIds = null;
 let currentTask = null;
 let checkCounter = 0;
 let lastMessageWasSwipe = false;
@@ -415,6 +417,69 @@ function buildGoalContext(task, useKorean) {
     return parts.join(useKorean ? ' / ' : ' / ');
 }
 
+// ----- 갈래 접기/펴기 (ko.16.2) -----
+function getAllDescendants(node) {
+    const result = [];
+    for (const child of node?.children ?? []) {
+        result.push(child, ...getAllDescendants(child));
+    }
+    return result;
+}
+
+// 아직 직접 펴고 접은 적이 없을 때: 진행 중인 목표가 들어 있는 갈래만 펼쳐 둬요.
+function getDefaultExpandedIds() {
+    const ids = new Set();
+    const leaf = getNextIncompleteTaskRecurse(taskTree);
+    if (leaf) {
+        for (const node of getAncestors(leaf)) {
+            if (node.parentId !== '') {
+                ids.add(node.id);
+            }
+        }
+    }
+    return ids;
+}
+
+function isTaskExpanded(task) {
+    return expandedTaskIds === null ? getDefaultExpandedIds().has(task.id) : expandedTaskIds.has(task.id);
+}
+
+function setTaskExpanded(task, expanded) {
+    if (expandedTaskIds === null) {
+        expandedTaskIds = getDefaultExpandedIds();
+    }
+    if (expanded) {
+        expandedTaskIds.add(task.id);
+    } else {
+        expandedTaskIds.delete(task.id);
+    }
+}
+
+// 단기 목표를 중기 목표의 체크리스트로 알려 주는 문장. (현재 목표가 단기 목표일 때만)
+function buildChecklistContext(task, useKorean) {
+    if (!task || getObjectiveDepth(task) < 2) {
+        return '';
+    }
+    const parent = getTaskById(task.parentId);
+    if (!parent || !parent.children || parent.children.length < 2) {
+        return '';
+    }
+    const items = parent.children.filter(node => koKey(node.description));
+    if (items.length < 2) {
+        return '';
+    }
+    const status = node => {
+        if (node.completed) {
+            return useKorean ? '완료' : 'done';
+        }
+        return node.id === task.id ? (useKorean ? '진행 중' : 'in progress') : (useKorean ? '대기' : 'pending');
+    };
+    const lines = items.map((node, index) => `${index + 1}. [${status(node)}] ${koKey(node.description)}`).join('\n');
+    return useKorean
+        ? `[단기 목표 체크리스트] 아래 단기 목표들은 현재 중기 목표를 이루기 위한 체크리스트입니다. 위에서부터 순서대로 하나씩 진행하세요. 항목을 건너뛰거나, 여러 항목을 한 장면에 몰아서 끝내거나, 중기 목표 자체를 먼저 달성하지 마세요. 지금은 [진행 중] 항목에 집중하고, 그 결과가 이야기 속에서 실제로 일어나면 다음 항목으로 넘어갑니다. [완료] 항목은 이미 끝난 일이니 반복하지 마세요.\n${lines}`
+        : `[Short-term checklist] The tasks below are a checklist for achieving the current mid-term goal. Work through them one at a time, in order. Do not skip an item, cram several items into one scene, or achieve the mid-term goal itself ahead of the list. Focus on the one marked in progress, and move to the next only after its outcome has actually happened in the story. Do not repeat items marked done.\n${lines}`;
+}
+
 // kind: 'main'(메인 목표) | 'task'(세부 목표). node: 세부 목표를 만들 상위 목표(현재 보고 있는 목표)
 // 프롬프트 뒤에 붙이는 규모 · 문체 · 길이 지시문. 길이는 문장 하나에 쓰는 단어 수로 제한해요.
 function goalLengthDirective(kind, useKorean, node = null) {
@@ -456,9 +521,9 @@ function goalLengthDirective(kind, useKorean, node = null) {
     return `${context ? `\n\n[Parent goals] ${context}` : ''}\n\n[Scale and style] ${style}\n[Length] ${rule} Leave out side explanations and long subordinate clauses. Do not use em dashes (—), semicolons, or parentheses. Keep each ${noun} entirely on a single line, with no line breaks inside it.${isMain ? '' : ' If an earlier instruction says to include the objective itself as the final task, ignore it and follow this scale and style instead.'}`;
 }
 
-async function generateTasks() {
-    const prompt = substituteParamsPrompts(objectivePrompts.createTask, false)
-        + goalLengthDirective('task', /[가-힣]/.test(objectivePrompts?.createTask ?? ''), currentObjective);
+async function generateTasks(target = currentObjective) {
+    const prompt = substituteParamsPrompts((objectivePrompts.createTask ?? '').replace(/{{objective}}/gi, () => target?.description ?? ''), false)
+        + goalLengthDirective('task', /[가-힣]/.test(objectivePrompts?.createTask ?? ''), target);
     console.log('Generating tasks for objective with prompt');
     toastr.info('시나리오에 맞는 목표를 생성하고 있어요', '잠시만 기다려 주세요...');
     const taskResponse = await objectiveGenerate(prompt, { task: 'generate' });
@@ -468,7 +533,7 @@ async function generateTasks() {
     }
 
     // Clear all existing objective tasks when generating
-    currentObjective.children = [];
+    target.children = [];
     const numberedListPattern = /^\d+\./;
 
     // Track the first task we add
@@ -477,34 +542,37 @@ async function generateTasks() {
     // Create tasks from generated task list
     for (const task of taskResponse.split('\n').map(x => x.trim())) {
         if (task.match(numberedListPattern) != null) {
-            const newTask = currentObjective.addTask(task.replace(numberedListPattern, '').trim());
+            const newTask = target.addTask(task.replace(numberedListPattern, '').trim());
             if (!firstTask) {
                 firstTask = newTask;
             }
         }
     }
+    if (target !== currentObjective) {
+        setTaskExpanded(target, true);
+    }
     updateUiTaskList();
 
     // Find and highlight the first task
-    if (firstTask) {
+    if (firstTask && target === currentObjective) {
         setCurrentTask(firstTask.id);
     } else {
         setCurrentTask();
     }
 
-    console.info(`Response for Objective: '${currentObjective.description}' was \n'${taskResponse}', \nwhich created tasks \n${JSON.stringify(currentObjective.children.map(v => { return v.toSaveState(); }), null, 2)} `);
-    toastr.success(`목표 ${currentObjective.children.length}개를 생성했어요`, '완료!');
+    console.info(`Response for Objective: '${target.description}' was \n'${taskResponse}', \nwhich created tasks \n${JSON.stringify(target.children.map(v => { return v.toSaveState(); }), null, 2)} `);
+    toastr.success(`목표 ${target.children.length}개를 생성했어요`, '완료!');
 }
 
 // Generate additional tasks without clearing existing ones
-async function generateAdditionalTasks() {
+async function generateAdditionalTasks(target = currentObjective) {
     // If there are no existing tasks, just use the regular generate function
-    if (!currentObjective || currentObjective.children.length === 0) {
-        return generateTasks();
+    if (!target || target.children.length === 0) {
+        return generateTasks(target);
     }
 
     // Create a list of existing tasks for the prompt
-    let existingTasksText = currentObjective.children.map((task, index) =>
+    let existingTasksText = target.children.map((task, index) =>
         `${index + 1}. ${task.description}`).join('\n');
 
     // Use the additionalTasks prompt with the existing tasks inserted
@@ -512,10 +580,10 @@ async function generateAdditionalTasks() {
     additionalPrompt = additionalPrompt.replace(/{{existingTasks}}/gi, existingTasksText);
 
     // Make sure objective is replaced before calling substituteParamsPrompts
-    additionalPrompt = additionalPrompt.replace(/{{objective}}/gi, currentObjective?.description ?? '');
+    additionalPrompt = additionalPrompt.replace(/{{objective}}/gi, target?.description ?? '');
 
     additionalPrompt = substituteParamsPrompts(additionalPrompt, false)
-        + goalLengthDirective('task', /[가-힣]/.test(objectivePrompts?.additionalTasks ?? ''), currentObjective);
+        + goalLengthDirective('task', /[가-힣]/.test(objectivePrompts?.additionalTasks ?? ''), target);
 
     console.log('Generating additional tasks for objective');
     toastr.info('추가 목표를 생성하고 있어요', '잠시만 기다려 주세요...');
@@ -525,7 +593,7 @@ async function generateAdditionalTasks() {
         toastr.error('추가 목표를 받아오지 못했어요');
         return;
     }
-    const initialTaskCount = currentObjective.children.length;
+    const initialTaskCount = target.children.length;
     const numberedListPattern = /^\d+\./;
 
     // Track the first new task we add
@@ -534,18 +602,21 @@ async function generateAdditionalTasks() {
     // Add new tasks to the existing list
     for (const task of taskResponse.split('\n').map(x => x.trim())) {
         if (task.match(numberedListPattern) != null) {
-            const newTask = currentObjective.addTask(task.replace(numberedListPattern, '').trim());
+            const newTask = target.addTask(task.replace(numberedListPattern, '').trim());
             if (!firstNewTask) {
                 firstNewTask = newTask;
             }
         }
     }
 
-    const newTaskCount = currentObjective.children.length - initialTaskCount;
+    const newTaskCount = target.children.length - initialTaskCount;
+    if (target !== currentObjective) {
+        setTaskExpanded(target, true);
+    }
     updateUiTaskList();
 
     // If new tasks were added, highlight the first new task
-    if (newTaskCount > 0 && firstNewTask) {
+    if (target === currentObjective && newTaskCount > 0 && firstNewTask) {
         setCurrentTask(firstNewTask.id);
     } else {
         // Otherwise find the first incomplete task
@@ -557,7 +628,7 @@ async function generateAdditionalTasks() {
         }
     }
 
-    console.info(`Generated ${newTaskCount} additional tasks for objective: '${currentObjective.description}'`);
+    console.info(`Generated ${newTaskCount} additional tasks for objective: '${target.description}'`);
     toastr.success(`추가 목표 ${newTaskCount}개를 만들었어요`, '완료!');
 }
 
@@ -730,19 +801,15 @@ function ascendIfBranchDone() {
 }
 
 function getNextIncompleteTaskRecurse(task) {
-    // First check direct children to prioritize tasks at the top level
+    // 위에서부터 순서대로 훑어요. 하위 목표(체크리스트)가 있는 중기 목표는 그 안으로 먼저 들어가서
+    // 단기 목표를 차례로 처리하고, 뒤쪽에 있는 하위 목표 없는 목표로 먼저 건너뛰지 않아요.
     if (task.children && task.children.length > 0) {
         for (const childTask of task.children) {
-            // Return the first incomplete task at this level
-            if (childTask.completed === false && childTask.children.length === 0) {
-                return childTask;
-            }
-        }
-
-        // If no direct incomplete children, then recurse into each child
-        for (const childTask of task.children) {
-            if (childTask.completed === true) { // Don't recurse into completed tasks
+            if (childTask.completed === true) { // 완료한 목표 안으로는 들어가지 않아요
                 continue;
+            }
+            if (!childTask.children || childTask.children.length === 0) {
+                return childTask;
             }
             const foundTask = getNextIncompleteTaskRecurse(childTask);
             if (foundTask != null) {
@@ -806,6 +873,15 @@ function setCurrentTask(taskId = null, skipSave = false) {
         }
     }
 
+    // 하위 목표(체크리스트)가 있는 상위 목표가 지정되면, 그 안의 첫 미완료 항목으로 내려가요.
+    // (중기 목표 자체가 진행 목표가 되어 단기 목표가 무시되는 일을 막아요)
+    if (currentTask && currentTask.children?.length > 0 && !currentTask.completed) {
+        const leaf = getNextIncompleteTaskRecurse(currentTask);
+        if (leaf) {
+            currentTask = leaf;
+        }
+    }
+
     // Don't just check for a current task, check if it has data
     const description = currentTask.description || null;
     if (description) {
@@ -829,6 +905,12 @@ function setCurrentTask(taskId = null, skipSave = false) {
             const goalContext = buildGoalContext(currentTask, /[가-힣]/.test(objectivePrompts?.currentTask ?? ''));
             if (goalContext) {
                 extensionPromptText = `${extensionPromptText}\n${goalContext}`;
+            }
+
+            // 현재 목표가 단기 목표라면 같은 중기 목표 안의 단기 목표 전체를 체크리스트로 알려요
+            const checklistContext = buildChecklistContext(currentTask, /[가-힣]/.test(objectivePrompts?.currentTask ?? ''));
+            if (checklistContext) {
+                extensionPromptText = `${extensionPromptText}\n${checklistContext}`;
             }
 
             // Add recently completed tasks if enabled
@@ -1048,7 +1130,7 @@ class ObjectiveTask {
     }
 
     // Add a single task to the UI and attach event listeners for user edits
-    addUiElement() {
+    addUiElement(container = '#objective-tasks') {
         // Use template string, assign ids to elements for later reference
         const template = `
         <div id="objective-task-item-${this.id}" class="objective-task-item ${this.completed ? 'is-done' : ''}">
@@ -1061,15 +1143,25 @@ class ObjectiveTask {
                 <div id="objective-task-edit-${this.id}" class="objective-task-button fa-solid fa-pen fa-fw" title="목표 수정 (Enter 저장 · Esc 취소)"></div>
                 <div id="objective-task-drag-${this.id}" class="objective-task-button fa-solid fa-grip-vertical fa-fw" title="드래그해서 순서 변경"></div>
                 <div id="objective-task-add-${this.id}" class="objective-task-button fa-solid fa-plus fa-fw" title="목표 추가"></div>
-                <div id="objective-task-add-branch-${this.id}" class="objective-task-button fa-solid fa-code-fork fa-fw" title="이 퀘스트를 더 작은 목표로 쪼개기 (눌러서 들어가요)"></div>
+                <div id="objective-task-add-branch-${this.id}" class="objective-task-button fa-solid fa-code-fork fa-fw" title="하위 목표 펼치기 / 접기"></div>
+                <span id="objective-task-subcount-${this.id}" class="qb-sub-count" ${this.children.length > 0 ? '' : 'hidden'}>${this.children.filter(child => child.completed).length}/${this.children.length}</span>
                 <div id="objective-task-duration-${this.id}" class="objective-task-button fa-solid fa-clock fa-fw" title="목표 지속 기간 설정"></div>
                 <div id="objective-task-delete-${this.id}" class="objective-task-button fa-solid fa-xmark fa-fw" title="목표 삭제"></div>
+            </div>
+            <div id="objective-task-sub-${this.id}" class="qb-subtree" ${isTaskExpanded(this) ? '' : 'hidden'}>
+                <div id="objective-task-sublist-${this.id}" class="qb-sub-list"></div>
+                <div class="qb-sub-actions">
+                    ${this.children.length === 0
+        ? `<button type="button" class="qb-btn qb-btn-small qb-btn-primary qb-sub-generate" data-task-id="${this.id}"><i class="fa-solid fa-flag"></i><span>${getObjectiveDepth(this) <= 1 ? '단기 목표 생성' : '세부 목표 생성'}</span></button>`
+        : `<button type="button" class="qb-btn qb-btn-small qb-sub-more" data-task-id="${this.id}"><i class="fa-solid fa-plus"></i><span>추가 생성</span></button>`}
+                    <button type="button" class="qb-btn qb-btn-small qb-sub-add" data-task-id="${this.id}"><i class="fa-solid fa-pen-to-square"></i><span>직접 추가</span></button>
+                </div>
             </div>
         </div>
         `;
 
         // Add the filled out template
-        $('#objective-tasks').append(template);
+        $(container).append(template);
 
         this.completedCheckbox = $(`#objective-task-complete-${this.id}`);
         this.descriptionSpan = $(`#objective-task-description-${this.id}`);
@@ -1086,6 +1178,7 @@ class ObjectiveTask {
         } else {
             this.branchButton.removeClass('qb-has-children');
         }
+        this.branchButton.toggleClass('qb-expanded', isTaskExpanded(this));
 
         // Style duration button based on duration settings and progress
         if (this.duration > 0) {
@@ -1115,20 +1208,21 @@ class ObjectiveTask {
         if (currentTask && currentTask.id === this.id) {
             this.descriptionSpan.addClass('objective-task-highlight');
         }
+
+        // 하위 목표는 같은 방식으로 이 목표 아래 목록에 그려요 (접혀 있어도 미리 그려 두고 숨겨요)
+        for (const child of this.children) {
+            child.addUiElement(`#objective-task-sublist-${this.id}`);
+        }
     }
 
+    // 갈래 버튼: 다른 화면으로 들어가지 않고, 이 목표 아래 하위 목표 목록을 접었다 펴요.
     onBranchClick() {
-        currentObjective = this;
-        updateUiTaskList();
-
-        // Find the first incomplete task in this branch
-        const nextTask = getNextIncompleteTaskRecurse(this);
-        if (nextTask) {
-            setCurrentTask(nextTask.id);
-        } else {
-            // If no incomplete tasks in this branch, highlight the branch itself
-            setCurrentTask(this.id);
-        }
+        const sub = $(`#objective-task-sub-${this.id}`);
+        const open = sub.prop('hidden');
+        setTaskExpanded(this, open);
+        sub.prop('hidden', !open);
+        this.branchButton.toggleClass('qb-expanded', open);
+        saveState();
     }
 
     complete(completed) {
@@ -1232,12 +1326,13 @@ class ObjectiveTask {
 
     onAddClick() {
         // 완료한 퀘스트에서 눌렀다면 남은 퀘스트의 맨 끝에 넣어요. (새 목표는 남은 퀘스트 구역에 보여요)
+        const parentTask = getTaskById(this.parentId) ?? currentObjective;
         let addAtIndex = this.getIndex() + 1;
         if (this.completed) {
-            const lastRemaining = currentObjective.children.map(task => task.completed).lastIndexOf(false);
+            const lastRemaining = parentTask.children.map(task => task.completed).lastIndexOf(false);
             addAtIndex = lastRemaining + 1;
         }
-        const newTask = currentObjective.addTask('새 목표', addAtIndex);
+        const newTask = parentTask.addTask('새 목표', addAtIndex);
         updateUiTaskList();
         saveState();
         // 바로 내용을 적을 수 있게 입력창을 열어요. (한국어로 적어도 영어로 변환돼요)
@@ -1908,6 +2003,7 @@ function saveState() {
         completionHistory: chat_metadata.objective.completionHistory,
         statistics: chat_metadata.objective.statistics,
         koCache: chat_metadata.objective?.koCache ?? {},
+        expandedTasks: expandedTaskIds ? [...expandedTaskIds] : null,
         pastObjectives: chat_metadata.objective?.pastObjectives ?? [],
         archivedObjectives: chat_metadata.objective?.archivedObjectives ?? [],
     };
@@ -2008,45 +2104,56 @@ function updateUiTaskList() {
     restoreActiveEditor();
 }
 
+// 목록 하나(메인 목록 또는 한 목표의 하위 목록)를 드래그로 정렬할 수 있게 해요
+function bindSortable(container, getParent) {
+    container.sortable({
+        items: '> .objective-task-item:not(.is-done)',
+        handle: '> .qb-task-tools [id^=objective-task-drag-]',
+        placeholder: 'ui-sortable-placeholder',
+        opacity: 0.7,
+        cursor: 'grabbing',
+        tolerance: 'pointer',
+        update: function () {
+            const parent = getParent();
+            if (!parent) {
+                return;
+            }
+            // 화면에 보이는 남은 퀘스트의 새 순서
+            const items = $(this).sortable('toArray', { attribute: 'id' });
+            const taskIds = items.map(id => parseInt(id.replace('objective-task-item-', '')));
+
+            // 저장된 순서에서 남은 퀘스트가 차지하던 자리에 새 순서를 채워 넣어요. (완료한 퀘스트의 자리는 그대로)
+            const reordered = taskIds
+                .map(taskId => parent.children.find(t => t.id === taskId))
+                .filter(task => task && !task.completed);
+            parent.children = parent.children.map(task => task.completed ? task : reordered.shift() ?? task);
+
+            // 순서가 바뀌었으니 다음 목표와 예정 목표를 다시 계산해요
+            const nextTask = getNextIncompleteTaskRecurse(taskTree);
+            if (nextTask) {
+                setCurrentTask(nextTask.id);
+            } else if (currentObjective.children.length > 0) {
+                setCurrentTask(currentObjective.children[0].id);
+            }
+            updateUpcomingTasks();
+            updateCompletedTasksCount();
+
+            saveState();
+            // 드래그가 끝난 뒤에 목록을 다시 그려요
+            setTimeout(updateUiTaskList, 0);
+        }
+    }).disableSelection();
+}
+
 // Initialize sortable functionality for task items
 function initSortable() {
     // Check if jQuery UI sortable is available
     if ($.fn.sortable) {
-        $('#objective-tasks').sortable({
-            items: '> .objective-task-item:not(.is-done)',
-            handle: '[id^=objective-task-drag-]',
-            placeholder: 'ui-sortable-placeholder',
-            opacity: 0.7,
-            cursor: 'grabbing',
-            tolerance: 'pointer',
-            update: function (event, ui) {
-                // 화면에 보이는 남은 퀘스트의 새 순서
-                const items = $(this).sortable('toArray', { attribute: 'id' });
-                const taskIds = items.map(id => parseInt(id.replace('objective-task-item-', '')));
-
-                // 저장된 순서에서 남은 퀘스트가 차지하던 자리에 새 순서를 채워 넣어요. (완료한 퀘스트의 자리는 그대로)
-                const reordered = taskIds
-                    .map(taskId => currentObjective.children.find(t => t.id === taskId))
-                    .filter(task => task && !task.completed);
-                const newChildren = currentObjective.children.map(task => task.completed ? task : reordered.shift() ?? task);
-                currentObjective.children = newChildren;
-
-                // 순서가 바뀌었으니 다음 목표와 예정 목표를 다시 계산해요
-                updateUpcomingTasks();
-                updateCompletedTasksCount();
-
-                const firstIncompleteTask = currentObjective.children.find(task => !task.completed);
-                if (firstIncompleteTask) {
-                    setCurrentTask(firstIncompleteTask.id);
-                } else if (currentObjective.children.length > 0) {
-                    setCurrentTask(currentObjective.children[0].id);
-                }
-
-                saveState();
-                // 드래그가 끝난 뒤에 목록을 다시 그려요
-                setTimeout(updateUiTaskList, 0);
-            }
-        }).disableSelection();
+        bindSortable($('#objective-tasks'), () => currentObjective);
+        $('#objective-tasks .qb-sub-list').each(function () {
+            const taskId = Number(this.id.replace('objective-task-sublist-', ''));
+            bindSortable($(this), () => getTaskById(taskId));
+        });
     } else {
         console.warn("jQuery UI sortable not available. Drag-and-drop task reordering is disabled.");
         // Add a small notice at the top of the task list
@@ -2274,6 +2381,7 @@ function loadSettings() {
     // Reset Objectives and Tasks in memory
     taskTree = null;
     currentObjective = null;
+    expandedTaskIds = null;
 
     // Clear the objective text field when switching chats
     $('#objective-text').val('');
@@ -2350,6 +2458,8 @@ function loadSettings() {
     if (!taskTree) {
         taskTree = new ObjectiveTask({ id: 0, description: '' });
     }
+
+    expandedTaskIds = Array.isArray(chat_metadata.objective.expandedTasks) ? new Set(chat_metadata.objective.expandedTasks) : null;
 
     // Set current objective
     if (chat_metadata.objective.currentObjectiveId !== null) {
@@ -3523,6 +3633,40 @@ jQuery(async () => {
     const getContainer = () => $(document.getElementById('objective_container') ?? document.getElementById('extensions_settings'));
     getContainer().append(settingsHtml);
 
+    // 목표 아래 펼쳐진 하위 목표 목록의 버튼들 (단기 목표 생성 · 추가 생성 · 직접 추가)
+    $(document).on('click', '.qb-sub-generate', function () {
+        const taskId = Number($(this).data('task-id'));
+        runBoardAction('하위 목표를 만드는 중...', async () => {
+            await objectiveCommitPromise;
+            const node = getTaskById(taskId);
+            if (node) {
+                await generateTasks(node);
+                saveState();
+            }
+        });
+    });
+    $(document).on('click', '.qb-sub-more', function () {
+        const taskId = Number($(this).data('task-id'));
+        runBoardAction('하위 목표를 더 만드는 중...', async () => {
+            await objectiveCommitPromise;
+            const node = getTaskById(taskId);
+            if (node) {
+                await generateAdditionalTasks(node);
+                saveState();
+            }
+        });
+    });
+    $(document).on('click', '.qb-sub-add', function () {
+        const node = getTaskById(Number($(this).data('task-id')));
+        if (!node) {
+            return;
+        }
+        const newTask = node.addTask('새 목표');
+        setTaskExpanded(node, true);
+        updateUiTaskList();
+        saveState();
+        openTaskEditor(newTask.id, { text: '' });
+    });
     $(document).on('click', '#objective-generate', () => runBoardAction('세부 목표를 만드는 중...', onGenerateObjectiveClick));
     $(document).on('click', '#objective-generate-more', () => runBoardAction('세부 목표를 더 만드는 중...', onGenerateAdditionalTasksClick));
     $(document).on('input', '#objective-chat-depth', onChatDepthInput);
@@ -3753,7 +3897,7 @@ function collectKoTargets() {
         return [];
     }
     const cache = getKoCache();
-    const texts = [currentObjective.description, ...currentObjective.children.map(t => t.description)]
+    const texts = [currentObjective.description, ...getAllDescendants(currentObjective).map(t => t.description)]
         .map(koKey)
         .filter(t => t && !isMostlyKorean(t) && !cache[t] && !koRetryBlocked.has(t));
     return [...new Set(texts)];
@@ -3784,7 +3928,7 @@ function renderKoView() {
     })();
     $('#objective-current-quest-ko').text(bannerKo).prop('hidden', !bannerKo);
 
-    for (const task of currentObjective?.children ?? []) {
+    for (const task of getAllDescendants(currentObjective)) {
         const ko = showFor(task.description);
         $(`#objective-task-ko-${task.id}`).text(ko).prop('hidden', !ko);
     }
@@ -4829,6 +4973,7 @@ function updateUpcomingTasks() {
 
         // Filter out tasks that are already in upcomingTasks or are the current task
         const filteredTasks = allIncompleteTasks.filter(task =>
+            task.children.length === 0 &&
             task.id !== currentTask.id &&
             !upcomingTasks.some(upcomingTask => upcomingTask.id === task.id)
         );
