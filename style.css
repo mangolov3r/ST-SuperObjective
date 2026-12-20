@@ -526,3 +526,646 @@
     align-items: center;
     gap: 6px 14px;
 }
+
+/* =========================================================
+   퀘스트 보드 (팝업) — 게임 퀘스트 로그 스타일
+   ========================================================= */
+.objective-board {
+    --qb-night: #11131c;
+    --qb-panel: #1a1e2d;
+    --qb-panel-2: #232842;
+    --qb-line: #3a4163;
+    --qb-gold: #e2b95e;
+    --qb-gold-deep: #9c7a2e;
+    --qb-parch: #f0e7d3;
+    --qb-mute: #9aa1ba;
+    --qb-done: #6cc79a;
+    --qb-danger: #d0615a;
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    padding: 22px 18px 18px;
+    color: var(--qb-parch);
+    text-align: left;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    background: radial-gradient(120% 80% at 50% -10%, #2a2f4d 0%, var(--qb-night) 62%);
+    border-radius: 22px;
+    box-shadow:
+        inset 0 0 0 1px rgba(0, 0, 0, 0.6),
+        inset 0 0 0 3px var(--qb-night),
+        inset 0 0 0 4px var(--qb-gold-deep);
+}
+
+.objective-board [hidden] {
+    display: none !important;
+}
+
+.objective-board .qb-title,
+.objective-board .qb-ribbon,
+.objective-board .qb-current-text,
+.objective-board .objective-task {
+    font-family: 'Nanum Myeongjo', 'Noto Serif KR', 'Batang', Georgia, serif;
+}
+
+/* 헤더 */
+.qb-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--qb-line);
+}
+
+.qb-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 1.4rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+
+.qb-title i {
+    color: var(--qb-gold);
+}
+
+/* 패널 + 리본 제목 */
+.qb-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 22px 14px 14px;
+    background: var(--qb-panel);
+    border: 1px solid var(--qb-line);
+    border-radius: 18px;
+}
+
+.qb-ribbon {
+    align-self: flex-start;
+    margin: -34px 0 0 -4px;
+    padding: 4px 22px 4px 14px;
+    color: #2a1f08;
+    font-weight: 800;
+    font-size: 0.85rem;
+    background: linear-gradient(180deg, #efcb7a, #b98f34);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%);
+}
+
+/* 입력창 */
+.qb-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 84px;
+    padding: 12px 14px;
+    resize: vertical;
+    color: var(--qb-parch);
+    font: inherit;
+    line-height: 1.55;
+    background: #0f1119;
+    border: 1px solid var(--qb-line);
+    border-radius: 14px;
+}
+
+.qb-textarea::placeholder {
+    color: #6d7391;
+}
+
+.qb-textarea:focus {
+    outline: none;
+    border-color: var(--qb-gold);
+    box-shadow: 0 0 0 3px rgba(226, 185, 94, 0.2);
+}
+
+/* 버튼 */
+.qb-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.qb-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 40px;
+    margin: 0;
+    padding: 8px 14px;
+    color: var(--qb-parch);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    background: linear-gradient(180deg, #2d3358, #232846);
+    border: 1px solid var(--qb-line);
+    border-radius: 12px;
+    transition: border-color 0.15s, filter 0.15s, transform 0.1s;
+}
+
+.qb-btn:hover:not(:disabled) {
+    border-color: var(--qb-gold);
+    filter: brightness(1.12);
+}
+
+.qb-btn:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.qb-btn:focus-visible {
+    outline: 2px solid var(--qb-gold);
+    outline-offset: 2px;
+}
+
+.qb-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.qb-btn-primary {
+    color: #2a1f08;
+    background: linear-gradient(180deg, #efcb7a, #c99a39);
+    border-color: #f3d98f;
+}
+
+.qb-btn-danger {
+    color: #f0a29c;
+    background: linear-gradient(180deg, #352429, #2a1b20);
+    border-color: #6a3a3a;
+}
+
+.qb-btn-danger:hover:not(:disabled) {
+    border-color: var(--qb-danger);
+}
+
+.qb-btn-small {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 0.85em;
+}
+
+/* 스위치 / 체크 */
+.qb-switch,
+.qb-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--qb-mute);
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.qb-switch input {
+    position: absolute;
+    width: 0;
+    height: 0;
+    opacity: 0;
+}
+
+.qb-switch-track {
+    position: relative;
+    width: 38px;
+    height: 22px;
+    background: #0f1119;
+    border: 1px solid var(--qb-line);
+    border-radius: 999px;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.qb-switch-track::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    background: var(--qb-mute);
+    border-radius: 50%;
+    transition: transform 0.2s, background-color 0.2s;
+}
+
+.qb-switch input:checked + .qb-switch-track {
+    background: #3b2f12;
+    border-color: var(--qb-gold);
+}
+
+.qb-switch input:checked + .qb-switch-track::after {
+    background: var(--qb-gold);
+    transform: translateX(16px);
+}
+
+.qb-switch input:focus-visible + .qb-switch-track {
+    outline: 2px solid var(--qb-gold);
+    outline-offset: 2px;
+}
+
+/* 퀘스트 후보(추천) */
+.qb-suggest {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    background: rgba(226, 185, 94, 0.06);
+    border: 1px dashed var(--qb-gold-deep);
+    border-radius: 16px;
+}
+
+.qb-suggest-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+
+.qb-suggest-title {
+    color: var(--qb-gold);
+    font-weight: 700;
+}
+
+.objective-board .objective-suggestion {
+    padding: 11px 14px 11px 34px;
+    color: var(--qb-parch);
+    background: #0f1119;
+    border: 1px solid var(--qb-line);
+    border-radius: 14px;
+    position: relative;
+}
+
+.objective-board .objective-suggestion::before {
+    content: '◆';
+    position: absolute;
+    left: 13px;
+    top: 11px;
+    color: var(--qb-gold);
+    font-size: 0.8em;
+}
+
+.objective-board .objective-suggestion:hover,
+.objective-board .objective-suggestion:focus-visible {
+    background: #181c2c;
+    border-color: var(--qb-gold);
+}
+
+.objective-board .objective-suggestion-ko {
+    color: var(--qb-mute);
+}
+
+.objective-board .objective-suggestion-loading {
+    color: var(--qb-mute);
+}
+
+/* 진행도(XP) 바 */
+.qb-xpblock {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.qb-xp-meta {
+    display: flex;
+    justify-content: space-between;
+    color: var(--qb-mute);
+    font-size: 0.88rem;
+}
+
+.qb-xp {
+    position: relative;
+    height: 16px;
+    overflow: hidden;
+    background: #0d0f17;
+    border: 1px solid var(--qb-line);
+    border-radius: 999px;
+}
+
+.qb-xp-fill {
+    width: 0;
+    height: 100%;
+    background: linear-gradient(180deg, #f3d589, #d4a63f 55%, #b58825);
+    transition: width 0.5s ease;
+}
+
+.qb-xp::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 2px), rgba(0, 0, 0, 0.45) calc(10% - 2px), rgba(0, 0, 0, 0.45) 10%);
+    pointer-events: none;
+}
+
+.qb-xpblock.is-complete .qb-xp-fill {
+    background: linear-gradient(180deg, #9be3bf, #4fae80 55%, #368a62);
+}
+
+/* 진행 중인 퀘스트 배너 */
+.qb-current {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    background: linear-gradient(90deg, rgba(226, 185, 94, 0.18), rgba(226, 185, 94, 0.04));
+    border: 1px solid var(--qb-gold-deep);
+    border-radius: 14px;
+    box-shadow: inset 3px 0 0 var(--qb-gold);
+}
+
+.qb-current-tag {
+    flex: none;
+    padding: 2px 10px;
+    color: #2a1f08;
+    font-size: 0.75rem;
+    font-weight: 800;
+    background: var(--qb-gold);
+    border-radius: 999px;
+}
+
+.qb-current-text {
+    min-width: 0;
+    font-size: 1.02rem;
+    font-weight: 700;
+    word-break: break-word;
+}
+
+.qb-current[data-state='clear'] {
+    background: linear-gradient(90deg, rgba(108, 199, 154, 0.16), rgba(108, 199, 154, 0.03));
+    border-color: #2f6b50;
+    box-shadow: inset 3px 0 0 var(--qb-done);
+}
+
+.qb-current[data-state='clear'] .qb-current-tag {
+    background: var(--qb-done);
+}
+
+.qb-current[data-state='empty'],
+.qb-current[data-state='secret'] {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: var(--qb-line);
+    box-shadow: inset 3px 0 0 var(--qb-line);
+}
+
+.qb-current[data-state='empty'] .qb-current-tag,
+.qb-current[data-state='secret'] .qb-current-tag {
+    color: var(--qb-parch);
+    background: var(--qb-line);
+}
+
+.qb-current[data-state='empty'] .qb-current-text,
+.qb-current[data-state='secret'] .qb-current-text {
+    color: var(--qb-mute);
+    font-weight: 500;
+}
+
+.qb-parent {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--qb-mute);
+    cursor: pointer;
+}
+
+.qb-note {
+    color: var(--qb-mute);
+    font-size: 0.88rem;
+    text-align: center;
+}
+
+/* 퀘스트 목록 행 */
+.objective-board #objective-tasks span {
+    margin: 0 !important;
+}
+
+.objective-board .objective-task-item {
+    position: relative;
+    margin: 0 0 10px;
+    padding: 10px 12px;
+    background: var(--qb-panel-2);
+    border: 1px solid var(--qb-line);
+    border-radius: 14px;
+}
+
+.objective-board .objective-task-item:hover {
+    background: #2a3052;
+}
+
+.objective-board .objective-task-item > .checkbox_label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.objective-board .objective-task {
+    flex: 1;
+    min-width: 0;
+    padding: 2px 4px;
+    color: var(--qb-parch);
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    box-shadow: none;
+    outline: none;
+    font-size: 1rem;
+    word-break: break-word;
+}
+
+.objective-board .objective-task:focus {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+/* 현재 퀘스트 강조는 행 전체에 적용 */
+.objective-board .objective-task-highlight {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    border-width: 0 !important;
+    box-shadow: none !important;
+}
+
+.objective-board .objective-task-item:has(.objective-task-highlight) {
+    background: linear-gradient(90deg, rgba(226, 185, 94, 0.18), var(--qb-panel-2) 70%);
+    border-color: var(--qb-gold);
+    box-shadow: 0 0 0 1px var(--qb-gold-deep), 0 0 18px -6px var(--qb-gold);
+}
+
+/* 완료된 퀘스트 */
+.objective-board .objective-task-item.is-done {
+    background: linear-gradient(90deg, rgba(108, 199, 154, 0.1), var(--qb-panel-2) 55%);
+    border-color: #2f6b50;
+}
+
+.objective-board .objective-task-item.is-done .objective-task {
+    color: #b9d9c8;
+    text-decoration: line-through;
+    text-decoration-color: rgba(108, 199, 154, 0.6);
+}
+
+.objective-board .objective-task-item.is-done::after {
+    content: '완료';
+    position: absolute;
+    top: -9px;
+    right: 12px;
+    padding: 0 7px;
+    color: var(--qb-done);
+    font-size: 0.7rem;
+    font-weight: 800;
+    background: var(--qb-panel);
+    border: 1px solid var(--qb-done);
+    border-radius: 6px;
+    transform: rotate(3deg);
+    pointer-events: none;
+}
+
+/* 체크박스 */
+.objective-board .objective-task-item input[type='checkbox'] {
+    flex: none;
+    appearance: none;
+    -webkit-appearance: none;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    cursor: pointer;
+    background: #0f1119 center / 16px no-repeat;
+    border: 2px solid var(--qb-gold-deep);
+    border-radius: 7px;
+    transition: background-color 0.15s, border-color 0.15s;
+}
+
+.objective-board .objective-task-item input[type='checkbox']:hover {
+    border-color: var(--qb-gold);
+}
+
+.objective-board .objective-task-item input[type='checkbox']:checked {
+    background-color: var(--qb-gold);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='%232a1f08' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    border-color: var(--qb-gold);
+}
+
+.objective-board .objective-task-item input[type='checkbox']:focus-visible {
+    outline: 2px solid var(--qb-gold);
+    outline-offset: 2px;
+}
+
+.objective-board .objective-task-button {
+    color: var(--qb-mute);
+}
+
+.objective-board .objective-task-button:hover {
+    color: var(--qb-gold);
+}
+
+.objective-board [id^='objective-task-delete-'] {
+    color: #c9625b;
+}
+
+.objective-board .ui-sortable-placeholder {
+    height: 48px;
+    background: rgba(226, 185, 94, 0.06);
+    border: 1px dashed var(--qb-gold-deep);
+    border-radius: 14px;
+}
+
+.objective-board #objective-task-add-first {
+    width: 100%;
+    min-height: 52px;
+    margin: 0;
+    color: var(--qb-gold);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    background: transparent;
+    border: 2px dashed var(--qb-gold-deep);
+    border-radius: 14px;
+}
+
+.objective-board #objective-task-add-first:hover {
+    border-color: var(--qb-gold);
+    background: rgba(226, 185, 94, 0.08);
+}
+
+/* 하단 완료 체크 영역 */
+.qb-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.qb-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--qb-panel);
+    border: 1px solid var(--qb-line);
+    border-radius: 14px;
+}
+
+.objective-board #objective-counter {
+    display: inline-grid;
+    place-items: center;
+    min-width: 2em;
+    padding: 0 0.6em;
+    color: var(--qb-gold);
+    font-weight: 800;
+    background: #0f1119;
+    border: 1px solid var(--qb-gold-deep);
+    border-radius: 999px;
+}
+
+.qb-busy {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--qb-gold);
+}
+
+.qb-busy::before {
+    content: '';
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--qb-gold-deep);
+    border-top-color: var(--qb-gold);
+    border-radius: 50%;
+    animation: qb-spin 0.8s linear infinite;
+}
+
+@keyframes qb-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 600px) {
+    .objective-board {
+        padding: 20px 12px 14px;
+        gap: 20px;
+    }
+
+    .qb-title {
+        font-size: 1.2rem;
+    }
+
+    .objective-board .qb-actions > .qb-btn {
+        flex: 1 1 calc(50% - 8px);
+    }
+
+    .objective-board .objective-task-item > .checkbox_label {
+        flex-wrap: wrap;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .qb-xp-fill,
+    .qb-btn,
+    .qb-switch-track,
+    .qb-switch-track::after {
+        transition: none;
+    }
+
+    .qb-busy::before {
+        animation: none;
+    }
+}

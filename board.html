@@ -1,0 +1,100 @@
+<div id="objective-quest-board" class="objective-board">
+
+    <header class="qb-header">
+        <div class="qb-title"><i class="fa-solid fa-scroll"></i><span>퀘스트 로그</span></div>
+        <label class="qb-switch" title="켜면 세부 목표 내용을 가리고 진행도만 보여줘요">
+            <input id="objective-quest-hide" type="checkbox">
+            <span class="qb-switch-track"></span>
+            <span class="qb-switch-label">목표 숨기기</span>
+        </label>
+    </header>
+
+    <!-- 메인 퀘스트: 최종 목표 -->
+    <section class="qb-panel qb-main">
+        <div class="qb-ribbon"><span id="objective-board-goal-label">메인 퀘스트</span></div>
+        <textarea id="objective-text" class="qb-textarea" rows="3"
+            placeholder="원하는 최종 목표나 큰 줄기를 적어 보세요. 막막하면 아래 &quot;목표 추천받기&quot;를 눌러 보세요. AI가 세부 목표를 순서대로 따라가며 이야기를 진행해요."></textarea>
+
+        <div class="qb-actions">
+            <button id="objective-suggest" class="qb-btn" type="button"
+                title="지금까지의 대화와 캐릭터를 바탕으로 최종 목표 3개를 추천해요">
+                <i class="fa-solid fa-wand-magic-sparkles"></i><span>목표 추천받기</span>
+            </button>
+            <button id="objective-generate" class="qb-btn qb-btn-primary" type="button"
+                title="최종 목표를 바탕으로 세부 목표를 새로 만들어요">
+                <i class="fa-solid fa-flag"></i><span>세부 목표 생성</span>
+            </button>
+            <button id="objective-generate-more" class="qb-btn" type="button" title="기존 목표는 두고 세부 목표를 더 만들어요">
+                <i class="fa-solid fa-plus"></i><span>추가 생성</span>
+            </button>
+            <button id="objective-clear" class="qb-btn qb-btn-danger" type="button" title="세부 목표를 모두 지워요">
+                <i class="fa-solid fa-arrow-rotate-left"></i><span>초기화</span>
+            </button>
+        </div>
+
+        <!-- 최종 목표 추천 -->
+        <div id="objective-suggestions" class="qb-suggest" hidden>
+            <div class="qb-suggest-head">
+                <span class="qb-suggest-title">퀘스트 후보</span>
+                <label class="qb-check" title="영어로 나온 추천 아래에 한국어 번역을 함께 보여줘요 (AI 호출 1회 추가)">
+                    <input id="objective-suggest-translate" type="checkbox">
+                    <span>한국어 번역 함께 보기</span>
+                </label>
+                <span class="qb-actions">
+                    <button id="objective-suggest-reroll" class="qb-btn qb-btn-small" type="button">
+                        <i class="fa-solid fa-dice"></i><span>다시 추천</span>
+                    </button>
+                    <button id="objective-suggest-close" class="qb-btn qb-btn-small" type="button">
+                        <span>닫기</span>
+                    </button>
+                </span>
+            </div>
+            <div id="objective-suggestion-translating" class="objective-suggestion-loading" hidden>한국어로 번역하고 있어요...
+            </div>
+            <div id="objective-suggestion-list" class="objective-suggestion-list"></div>
+        </div>
+    </section>
+
+    <!-- 퀘스트 목록 -->
+    <section class="qb-panel qb-list">
+        <div class="qb-ribbon"><span>퀘스트 목록</span></div>
+
+        <div id="objective-quest-xp" class="qb-xpblock">
+            <div class="qb-xp-meta">
+                <span id="objective-quest-xp-label">진행도 0/0</span>
+                <span id="objective-quest-xp-percent">0%</span>
+            </div>
+            <div class="qb-xp"><div id="objective-quest-xp-fill" class="qb-xp-fill"></div></div>
+        </div>
+
+        <div id="objective-current-quest" class="qb-current" data-state="empty">
+            <span id="objective-current-quest-tag" class="qb-current-tag">대기</span>
+            <span id="objective-current-quest-text" class="qb-current-text"></span>
+        </div>
+
+        <div id="objective-parent" class="qb-parent">
+            <i class="objective-task-button fa-solid fa-circle-left fa-lg"></i>
+            <small>상위 퀘스트로 돌아가기</small>
+        </div>
+
+        <div id="objective-tasks"></div>
+        <div id="objective-hidden-note" class="qb-note" hidden>목표 숨기기가 켜져 있어요. 퀘스트 내용은 진행되는 이야기 속에서 알아가세요.</div>
+    </section>
+
+    <!-- 완료 체크 -->
+    <footer class="qb-footer">
+        <div class="qb-status">
+            <span>다음 AI 완료 체크까지 남은 메시지</span>
+            <span id="objective-counter" class="qb-counter">0</span>
+        </div>
+        <div class="qb-actions">
+            <button id="objective-check-now" class="qb-btn" type="button" title="AI가 현재 목표 달성 여부를 지금 바로 확인해요">
+                <i class="fa-solid fa-magnifying-glass"></i><span>지금 완료 체크</span>
+            </button>
+            <button id="objective-complete-current" class="qb-btn" type="button" title="현재 목표를 직접 완료 처리해요">
+                <i class="fa-solid fa-circle-check"></i><span>현재 목표 완료</span>
+            </button>
+        </div>
+        <div id="objective-board-busy" class="qb-busy" hidden></div>
+    </footer>
+</div>

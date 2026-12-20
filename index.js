@@ -684,6 +684,8 @@ function setCurrentTask(taskId = null, skipSave = false) {
         console.info('No current task');
     }
 
+    updateQuestBanner();
+
     if (!skipSave) {
         saveState();
     }
@@ -836,11 +838,11 @@ class ObjectiveTask {
     addUiElement() {
         // Use template string, assign ids to elements for later reference
         const template = `
-        <div id="objective-task-item-${this.id}" class="objective-task-item">
+        <div id="objective-task-item-${this.id}" class="objective-task-item ${this.completed ? 'is-done' : ''}">
             <div id="objective-task-label-${this.id}" class="flex1 checkbox_label alignItemsCenter">
                 <div id="objective-task-drag-${this.id}" class="objective-task-button fa-solid fa-grip-vertical fa-fw fa-lg" title="드래그해서 순서 변경"></div>
                 <input id="objective-task-complete-${this.id}" type="checkbox" ${this.completed ? 'checked' : ''}>
-                <span id="objective-task-description-${this.id}" class="text_pole objective-task" contenteditable="true">${this.description}</span>
+                <span id="objective-task-description-${this.id}" class="text_pole objective-task" contenteditable="true">${escapeHtmlText(this.description)}</span>
                 <div id="objective-task-delete-${this.id}" class="objective-task-button fa-solid fa-xmark fa-fw fa-lg" title="목표 삭제"></div>
                 <div id="objective-task-add-${this.id}" class="objective-task-button fa-solid fa-plus fa-fw fa-lg" title="목표 추가"></div>
                 <div id="objective-task-add-branch-${this.id}" class="objective-task-button fa-solid fa-code-fork fa-fw fa-lg" title="목표 가지치기"></div>
@@ -1767,6 +1769,7 @@ function updateUiTaskList() {
 
     // Update the progress bar
     updateProgressBar();
+    updateQuestBanner();
 }
 
 // Initialize sortable functionality for task items
@@ -1832,6 +1835,18 @@ function initSortable() {
 
 // Calculate and update the progress bar
 function updateProgressBar() {
+    // 퀘스트 보드가 열려 있으면 보드의 진행도 바를 갱신합니다.
+    if ($('#objective-quest-xp').length) {
+        const total = currentObjective ? currentObjective.children.length : 0;
+        const done = currentObjective ? currentObjective.children.filter(task => task.completed).length : 0;
+        const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+        $('#objective-quest-xp-label').text(`진행도 ${done}/${total}`);
+        $('#objective-quest-xp-percent').text(`${percent}%`);
+        $('#objective-quest-xp-fill').css('width', `${percent}%`);
+        $('#objective-quest-xp').toggleClass('is-complete', total > 0 && done === total);
+        return;
+    }
+
     if (!currentObjective || currentObjective.children.length === 0) {
         // No tasks to show progress for
         $('#objective-progress-container').hide();
@@ -1916,10 +1931,15 @@ function onSwipesDecrementInput() {
 function onHideTasksInput() {
     $('#objective-tasks').prop('hidden', $('#objective-hide-tasks').prop('checked'));
     saveState();
+    updateQuestBanner();
 }
 
-function onClearTasksClick() {
+async function onClearTasksClick() {
     if (currentObjective) {
+        const confirmed = await callGenericPopup('세부 목표를 모두 지웁니다. 이 작업은 되돌릴 수 없어요. 계속할까요?', POPUP_TYPE.CONFIRM, '', { okButton: '초기화', cancelButton: '취소' });
+        if (!confirmed) {
+            return;
+        }
         currentObjective.children = [];
         // Clear recently completed tasks as well
         recentlyCompletedTasks = [];
@@ -2150,17 +2170,11 @@ function addManualTaskCheckUi() {
     const getWandContainer = () => $(document.getElementById('objective_wand_container') ?? document.getElementById('extensionsMenu'));
     const container = getWandContainer();
     container.append(`
-        <div id="objective-task-manual-check-menu-item" class="list-group-item flex-container flexGap5">
-            <div id="objective-task-manual-check" class="extensionsMenuExtensionButton fa-regular fa-square-check"/></div>
-            목표 달성 수동 확인
+        <div id="objective-quest-board-menu-item" class="list-group-item flex-container flexGap5">
+            <div id="objective-quest-board-open" class="extensionsMenuExtensionButton fa-solid fa-scroll"></div>
+            퀘스트 보드
         </div>`);
-    container.append(`
-        <div id="objective-task-complete-current-menu-item" class="list-group-item flex-container flexGap5">
-            <div id="objective-task-complete-current" class="extensionsMenuExtensionButton fa-regular fa-list-check"/></div>
-            현재 목표 완료 처리
-        </div>`);
-    $('#objective-task-manual-check-menu-item').attr('title', 'AI가 목표 달성 여부를 확인하게 합니다').on('click', checkTaskCompleted);
-    $('#objective-task-complete-current-menu-item').attr('title', '현재 목표를 완료 처리합니다.').on('click', markTaskCompleted);
+    $('#objective-quest-board-menu-item').attr('title', '목표 입력 · 추천 · 생성 · 완료 체크를 한곳에서 해요').on('click', openQuestBoard);
 }
 
 function doPopout(e) {
@@ -3208,8 +3222,8 @@ jQuery(async () => {
     const getContainer = () => $(document.getElementById('objective_container') ?? document.getElementById('extensions_settings'));
     getContainer().append(settingsHtml);
 
-    $(document).on('click', '#objective-generate', onGenerateObjectiveClick);
-    $(document).on('click', '#objective-generate-more', onGenerateAdditionalTasksClick);
+    $(document).on('click', '#objective-generate', () => runBoardAction('세부 목표를 만드는 중...', onGenerateObjectiveClick));
+    $(document).on('click', '#objective-generate-more', () => runBoardAction('세부 목표를 더 만드는 중...', onGenerateAdditionalTasksClick));
     $(document).on('input', '#objective-chat-depth', onChatDepthInput);
     $(document).on('input', '#objective-check-frequency', onCheckFrequencyInput);
     $(document).on('click', '#objective-hide-tasks', onHideTasksInput);
@@ -3308,10 +3322,10 @@ jQuery(async () => {
     }));
 
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
-        name: 'objstatus',
-        aliases: ['objective-status'],
-        callback: showObjectiveStatus,
-        helpString: '현재 목표 달성 현황을 팝업으로 보여줍니다. Quick Reply 버튼에 연결해 쓸 수 있어요',
+        name: 'questboard',
+        aliases: ['objstatus', 'objective-status'],
+        callback: openQuestBoard,
+        helpString: '퀘스트 보드 팝업을 엽니다. 목표 입력 · 추천 · 생성 · 초기화 · 완료 체크를 한곳에서 할 수 있어요. Quick Reply 버튼에 연결해 쓰세요',
         returns: '빈 문자열',
     }));
 
@@ -3320,7 +3334,19 @@ jQuery(async () => {
     $(document).on('click', '#objective_export', exportTasks);
     $(document).on('click', '#objective_import', importTasks);
     $(document).on('click', '#objective_statistics', showStatistics);
-    $(document).on('click', '#objective-check-now', () => { checkTaskCompleted(); });
+    $(document).on('click', '#objective-check-now', () => runBoardAction('달성 여부를 확인하는 중...', checkTaskCompleted));
+    $(document).on('click', '#objective-complete-current', markTaskCompleted);
+    $(document).on('click', '#objective-open-board', openQuestBoard);
+    $(document).on('change', '#objective-quest-hide', function () {
+        $('#objective-hide-tasks').prop('checked', $(this).prop('checked'));
+        onHideTasksInput();
+    });
+    $(document).on('input', '#objective-text', () => {
+        if (currentObjective) {
+            currentObjective.description = String($('#objective-text').val() ?? '');
+            saveState();
+        }
+    });
     $(document).on('click', '#objective-suggest', () => suggestObjectives(false));
     $(document).on('click', '#objective-suggest-reroll', () => suggestObjectives(true));
     $(document).on('click', '#objective-suggest-close', () => $('#objective-suggestions').prop('hidden', true));
@@ -3329,7 +3355,6 @@ jQuery(async () => {
     $(document).on('change', '.objective-api-task', onApiTaskInput);
     $(document).on('input', '#objective-api-context', onApiContextInput);
     $(document).on('click', '#objective-api-refresh', refreshApiProfileSelect);
-    $(document).on('click', '#objective-view-status', showObjectiveStatus);
     $(document).on('click', '#objective-add-qr', addStatusQuickReply);
 
     $(document).on('click', '#objective-swipes-decrement', onSwipesDecrementInput);
@@ -3398,7 +3423,7 @@ function renderObjectiveSuggestions() {
         if (item.ko) {
             const row = $('<div class="objective-suggestion-ko-row"></div>');
             row.append($('<span class="objective-suggestion-ko"></span>').text(item.ko));
-            const useKo = $('<input type="button" class="menu_button" value="한국어로 넣기" />');
+            const useKo = $('<button type="button" class="qb-btn qb-btn-small">한국어로 넣기</button>');
             useKo.on('click', () => applyObjectiveSuggestion(item.ko));
             row.append(useKo);
             card.append(row);
@@ -3523,82 +3548,123 @@ function escapeHtmlText(value) {
     return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
-function renderStatusTree(task, currentId) {
-    if (!task.children || task.children.length === 0) {
-        return '';
-    }
-    let html = '<ul>';
-    for (const child of task.children) {
-        const isCurrent = !child.completed && child.id === currentId;
-        const cls = child.completed ? 'done' : (isCurrent ? 'current' : '');
-        const icon = child.completed ? 'fa-circle-check' : (isCurrent ? 'fa-location-dot' : 'fa-circle');
-        const label = child.description && child.description.trim() ? escapeHtmlText(child.description) : '(내용 없음)';
-        html += `<li><div class="objective-status-item ${cls}"><i class="fa-solid ${icon}"></i><span>${label}</span></div>${renderStatusTree(child, currentId)}</li>`;
-    }
-    html += '</ul>';
-    return html;
+let questBoardHtml = '';
+
+function isTasksHidden() {
+    const checkbox = $('#objective-hide-tasks');
+    return checkbox.length ? checkbox.prop('checked') : Boolean(chat_metadata.objective?.hideTasks);
 }
 
-// 현재 목표 달성 현황을 팝업으로 보여줍니다. (슬래시 명령어 /objstatus, QR 버튼, 설정 패널 버튼이 공통으로 사용)
-async function showObjectiveStatus() {
-    if (!taskTree || taskTree.children.length === 0) {
-        toastr.info('아직 세부 목표가 없어요');
+// 퀘스트 보드의 "진행 중인 퀘스트" 배너와 제목을 현재 상태에 맞춥니다.
+function updateQuestBanner() {
+    const banner = $('#objective-current-quest');
+    if (banner.length === 0) {
+        return;
+    }
+    const hidden = isTasksHidden();
+    const atRoot = !currentObjective || currentObjective.parentId === '';
+    const total = currentObjective ? currentObjective.children.length : 0;
+    $('#objective-board-goal-label').text(atRoot ? '메인 퀘스트' : '하위 퀘스트');
+    $('#objective-hidden-note').prop('hidden', !(hidden && total > 0));
+
+    let state = 'clear';
+    let tag = '클리어';
+    let text = '모든 퀘스트를 완료했어요!';
+    if (total === 0) {
+        state = 'empty';
+        tag = '대기';
+        text = '아직 등록된 퀘스트가 없어요';
+    } else if (hidden) {
+        state = 'secret';
+        tag = '비밀';
+        text = '??? 퀘스트 진행 중';
+    } else if (currentTask && currentTask.description && !currentTask.completed) {
+        state = 'active';
+        tag = '진행 중';
+        text = currentTask.description;
+    }
+    banner.attr('data-state', state);
+    $('#objective-current-quest-tag').text(tag);
+    $('#objective-current-quest-text').text(text);
+}
+
+// 보드가 열릴 때 현재 상태를 화면에 채웁니다.
+function initQuestBoard() {
+    const hidden = Boolean(chat_metadata.objective?.hideTasks);
+    $('#objective-quest-hide').prop('checked', hidden);
+    $('#objective-suggest-translate').prop('checked', isSuggestTranslateOn());
+    $('#objective-counter').text(checkCounter);
+    updateUiTaskList();
+    $('#objective-tasks').prop('hidden', hidden);
+    updateQuestBanner();
+    if (objectiveSuggestions.length > 0) {
+        $('#objective-suggestions').prop('hidden', false);
+        renderObjectiveSuggestions();
+    }
+}
+
+// 퀘스트 보드 팝업을 엽니다. 마법봉 메뉴, 슬래시 명령어, QR 버튼, 설정 패널 버튼이 모두 이 함수를 써요.
+async function openQuestBoard() {
+    if ($('#objective-quest-board').length > 0) {
         return '';
     }
-
-    const total = countAllTasks(taskTree);
-    const done = countCompletedTasks(taskTree);
-    const percent = total > 0 ? Math.round((done / total) * 100) : 0;
-    const hidden = Boolean(chat_metadata.objective?.hideTasks);
-    const currentId = currentTask && currentTask.id !== undefined ? currentTask.id : null;
-    const frequency = Number($('#objective-check-frequency').val()) || 0;
-    const counterText = frequency > 0 ? `${checkCounter}개 메시지 후` : '사용 안 함';
-
-    let html = '<div class="objective_status_popup">';
-    html += '<h3>목표 달성 현황</h3>';
-
-    if (hidden) {
-        html += '<div class="objective-status-card"><div class="objective-status-note">"목표 숨기기"가 켜져 있어서 목표 내용은 보여주지 않아요.</div></div>';
-    } else {
-        const goal = taskTree.description && taskTree.description.trim() ? escapeHtmlText(taskTree.description) : '(최종 목표가 비어 있어요)';
-        html += `<div class="objective-status-card"><h4>최종 목표</h4><div class="objective-status-goal">${goal}</div></div>`;
+    if (!taskTree) {
+        toastr.info('채팅을 먼저 열어 주세요');
+        return '';
     }
-
-    html += `<div class="objective-status-card">
-        <h4>진행률</h4>
-        <div class="objective-status-progress-label"><span>${done}/${total}개 완료</span><span>${percent}%</span></div>
-        <div class="progress-bar-container"><div class="progress-bar" style="width: ${percent}%"></div></div>
-    </div>`;
-
-    if (!hidden) {
-        const currentText = currentTask && currentTask.description ? escapeHtmlText(currentTask.description) : '';
-        if (currentText && !currentTask.completed) {
-            html += `<div class="objective-status-card"><h4>현재 목표</h4><div class="objective-status-goal">${currentText}</div></div>`;
-        } else if (done === total) {
-            html += '<div class="objective-status-card"><h4>현재 목표</h4><div>모든 목표를 달성했어요 🎉</div></div>';
+    if (!questBoardHtml) {
+        try {
+            questBoardHtml = await renderExtensionTemplateAsync('third-party/ST-SuperObjective', 'board');
+        } catch (e) {
+            console.warn('board.html을 불러오지 못했어요', e);
+            toastr.error('퀘스트 보드(board.html)를 불러오지 못했어요. 파일이 확장 폴더에 있는지 확인해 주세요');
+            return '';
         }
-        html += `<div class="objective-status-card"><h4>전체 목표</h4><div class="objective-status-tree">${renderStatusTree(taskTree, currentId)}</div></div>`;
     }
 
-    html += `<div class="objective-status-card"><h4>달성 확인</h4><div class="objective-status-note">다음 AI 완료 체크: ${counterText}</div></div>`;
-    html += '</div>';
-
-    await callGenericPopup(html, POPUP_TYPE.TEXT, '', { allowVerticalScrolling: true, okButton: '닫기' });
+    // 팝업을 닫을 때까지 기다리지 않습니다. (슬래시 명령어가 막히지 않게)
+    callGenericPopup(questBoardHtml, POPUP_TYPE.TEXT, '', { wide: true, large: true, allowVerticalScrolling: true, okButton: '닫기' });
+    try {
+        await waitUntilCondition(() => $('#objective-quest-board').length > 0, 3000, 20);
+    } catch {
+        console.warn('퀘스트 보드가 열리지 않았어요');
+        return '';
+    }
+    initQuestBoard();
     return '';
+}
+
+// 시간이 걸리는 보드 작업 동안 버튼을 잠그고 진행 문구를 보여줍니다.
+async function runBoardAction(label, action) {
+    const board = $('#objective-quest-board');
+    if (board.hasClass('is-busy')) {
+        return;
+    }
+    board.addClass('is-busy');
+    $('#objective-board-busy').text(label).prop('hidden', false);
+    $('#objective-quest-board .qb-btn').prop('disabled', true);
+    try {
+        return await action();
+    } finally {
+        $('#objective-quest-board').removeClass('is-busy');
+        $('#objective-quest-board .qb-btn').prop('disabled', false);
+        $('#objective-board-busy').prop('hidden', true).text('');
+        $('#objective-counter').text(checkCounter);
+    }
 }
 
 // Quick Reply 확장에 "목표 현황" 버튼을 만듭니다. QR API를 못 찾으면 수동 방법을 안내합니다.
 async function addStatusQuickReply() {
     const QR_SET_NAME = 'SuperObjective';
-    const QR_LABEL = '🎯 목표 현황';
+    const QR_LABEL = '📜 퀘스트 보드';
     const api = globalThis.quickReplyApi;
 
     const manualGuide = () => callGenericPopup(
         '<div class="objective_status_popup"><h3>QR 버튼 직접 추가</h3>'
         + '<div class="objective-status-card">'
         + '<p>확장 프로그램 패널의 <b>Quick Reply</b>에서 새 QR 세트를 만들고, 버튼을 하나 추가해 주세요.</p>'
-        + '<ul><li>라벨: <code>🎯 목표 현황</code></li><li>메시지(스크립트): <code>/objstatus</code></li></ul>'
-        + '<p>세트를 켜면 채팅창 위에 버튼이 생기고, 누르면 목표 달성 현황 팝업이 떠요.</p>'
+        + '<ul><li>라벨: <code>📜 퀘스트 보드</code></li><li>메시지(스크립트): <code>/questboard</code></li></ul>'
+        + '<p>세트를 켜면 채팅창 위에 버튼이 생기고, 누르면 퀘스트 보드 팝업이 떠요.</p>'
         + '</div></div>',
         POPUP_TYPE.TEXT, '', { allowVerticalScrolling: true, okButton: '닫기' });
 
@@ -3615,7 +3681,7 @@ async function addStatusQuickReply() {
         }
         const existingQr = typeof api.getQrByLabel === 'function' ? api.getQrByLabel(QR_SET_NAME, QR_LABEL) : null;
         if (!existingQr) {
-            await api.createQuickReply(QR_SET_NAME, QR_LABEL, { message: '/objstatus', title: '목표 달성 현황 보기' });
+            await api.createQuickReply(QR_SET_NAME, QR_LABEL, { message: '/questboard', title: '퀘스트 보드 열기' });
         }
         if (typeof api.addGlobalSet === 'function') {
             try {
@@ -3624,7 +3690,7 @@ async function addStatusQuickReply() {
                 console.debug('QR 세트가 이미 전역으로 켜져 있을 수 있어요', e);
             }
         }
-        toastr.success('QR 버튼을 추가했어요. 채팅창 위의 "🎯 목표 현황"을 눌러보세요.');
+        toastr.success('QR 버튼을 추가했어요. 채팅창 위의 "📜 퀘스트 보드"를 눌러보세요.');
     } catch (e) {
         console.warn('QR 버튼 자동 추가 실패', e);
         toastr.warning('QR 버튼을 자동으로 만들지 못했어요. 직접 추가하는 방법을 알려드릴게요.');
