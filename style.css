@@ -1002,21 +1002,6 @@
     text-decoration-color: rgba(108, 199, 154, 0.6);
 }
 
-.objective-board .objective-task-item.is-done::after {
-    content: '완료';
-    position: absolute;
-    top: -9px;
-    right: 12px;
-    padding: 0 7px;
-    color: var(--qb-done);
-    font-size: 0.7rem;
-    font-weight: 800;
-    background: var(--qb-panel);
-    border: 1px solid var(--qb-done);
-    border-radius: 6px;
-    transform: rotate(3deg);
-    pointer-events: none;
-}
 
 /* 체크박스 */
 .objective-board .objective-task-item input[type='checkbox'] {
@@ -1151,10 +1136,6 @@
     .objective-board .qb-actions > .qb-btn {
         flex: 1 1 calc(50% - 8px);
     }
-
-    .objective-board .objective-task-item > .checkbox_label {
-        flex-wrap: wrap;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1167,5 +1148,262 @@
 
     .qb-busy::before {
         animation: none;
+    }
+}
+
+
+/* =========================================================
+   가독성 보강 · 세부 목표 행 재배치 · 한국어 번역 표시
+   ========================================================= */
+.objective-board {
+    --qb-text: #f6efdf;
+    --qb-mute: #b4bad2;      /* 어두운 배경에서 4.5:1 이상 */
+    --qb-field: #0c0e15;
+    -webkit-text-size-adjust: 100%;
+}
+
+/* 테마(밝은 테마 포함)에서 글자색이 섞여 들어오지 않게 보드 안 글자색을 고정 */
+.objective-board,
+.objective-board .qb-title,
+.objective-board .qb-ribbon,
+.objective-board .qb-current-text,
+.objective-board .qb-status,
+.objective-board .qb-xp-meta,
+.objective-board .objective-suggestion,
+.objective-board .objective-task {
+    color: var(--qb-text);
+}
+
+.objective-board .qb-ribbon,
+.objective-board .qb-ribbon span {
+    color: #2a1f08;
+}
+
+.objective-board .qb-switch,
+.objective-board .qb-check,
+.objective-board .qb-note,
+.objective-board .qb-parent,
+.objective-board .qb-xp-meta,
+.objective-board .objective-suggestion-ko,
+.objective-board .objective-suggestion-loading {
+    color: var(--qb-mute);
+    opacity: 1;
+}
+
+.objective-board .qb-textarea {
+    color: var(--qb-text);
+    background: var(--qb-field);
+    -webkit-text-fill-color: var(--qb-text);
+}
+
+.objective-board .qb-textarea::placeholder {
+    color: #8c93b3;
+    -webkit-text-fill-color: #8c93b3;
+}
+
+.objective-board .qb-btn {
+    color: var(--qb-text);
+}
+
+.objective-board .qb-btn-primary {
+    color: #2a1f08;
+}
+
+.objective-board .qb-btn-danger {
+    color: #ffb4ae;
+}
+
+.objective-board .qb-current-tag {
+    color: #2a1f08;
+}
+
+.qb-header-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 16px;
+}
+
+/* ----- 세부 목표 한 칸: [체크박스 + 글] / [번역] / [작은 아이콘 줄] ----- */
+.objective-board .objective-task-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 8px;
+    align-items: center;
+    padding: 10px 12px;
+}
+
+.objective-board .objective-task-item > .qb-task-row {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+}
+
+.objective-board .qb-task-check {
+    margin-top: 2px;
+}
+
+.objective-board .objective-task {
+    display: block;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    min-height: 1.6em;
+    padding: 4px 8px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: transparent;
+    border: 1px solid transparent;
+}
+
+.objective-board .objective-task:hover {
+    border-color: var(--qb-line);
+}
+
+.objective-board .objective-task:focus {
+    background: var(--qb-field);
+    border-color: var(--qb-gold-deep);
+}
+
+.objective-board .qb-task-ko {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 0 0 0 34px;
+    padding: 6px 10px;
+    color: #cfd4ea;
+    font-size: 0.9em;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    background: rgba(255, 255, 255, 0.05);
+    border-left: 3px solid var(--qb-gold-deep);
+    border-radius: 8px;
+}
+
+/* 아이콘 줄: 글 입력칸 아래, 작게, 겹치지 않게 */
+.objective-board .qb-task-tools {
+    grid-column: 1;
+    grid-row: 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-left: 34px;
+}
+
+.objective-board .qb-task-tools .objective-task-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    font-size: 0.75rem;
+    line-height: 1;
+    color: var(--qb-mute);
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 7px;
+}
+
+.objective-board .qb-task-tools .objective-task-button:hover {
+    color: var(--qb-gold);
+    background: rgba(226, 185, 94, 0.14);
+}
+
+.objective-board .qb-task-tools [id^='objective-task-delete-'] {
+    color: #e08a84;
+}
+
+.objective-board .qb-task-tools [id^='objective-task-drag-'] {
+    cursor: grab;
+}
+
+/* 완료 표시: 글 위에 겹치지 않고 아이콘 줄 오른쪽에 둠 */
+.objective-board .objective-task-item.is-done::after {
+    content: '완료';
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: end;
+    padding: 1px 8px;
+    color: #9be3bf;
+    font-size: 0.72rem;
+    font-weight: 800;
+    border: 1px solid #4fae80;
+    border-radius: 999px;
+    pointer-events: none;
+}
+
+.objective-board .objective-task-item.is-done .objective-task {
+    color: #c9e4d5;
+}
+
+/* 현재(진행 중) 퀘스트 배너 */
+.qb-current-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.objective-board .qb-current-ko {
+    color: #cfd4ea;
+    font-size: 0.88rem;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+/* 최종 목표 번역 */
+.objective-board .qb-ko-block {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-left: 3px solid var(--qb-gold-deep);
+    border-radius: 10px;
+}
+
+.objective-board .qb-ko-tag {
+    flex: none;
+    padding: 1px 8px;
+    color: #2a1f08;
+    font-size: 0.72rem;
+    font-weight: 800;
+    background: var(--qb-gold);
+    border-radius: 999px;
+}
+
+.objective-board .qb-ko-text {
+    color: #e3e7f7;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.objective-board .qb-preview-note {
+    padding: 8px 12px;
+    color: var(--qb-text);
+    background: rgba(226, 185, 94, 0.1);
+    border: 1px dashed var(--qb-gold-deep);
+    border-radius: 12px;
+}
+
+.objective-board .qb-btn:disabled {
+    opacity: 0.55;
+}
+
+@media (max-width: 600px) {
+    .objective-board .qb-task-ko,
+    .objective-board .qb-task-tools {
+        margin-left: 0;
+    }
+
+    .qb-header-tools {
+        justify-content: flex-start;
     }
 }

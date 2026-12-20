@@ -2,18 +2,34 @@
 
     <header class="qb-header">
         <div class="qb-title"><i class="fa-solid fa-scroll"></i><span>퀘스트 로그</span></div>
-        <label class="qb-switch" title="켜면 세부 목표 내용을 가리고 진행도만 보여줘요">
-            <input id="objective-quest-hide" type="checkbox">
-            <span class="qb-switch-track"></span>
-            <span class="qb-switch-label">목표 숨기기</span>
-        </label>
+        <div class="qb-header-tools">
+            <label class="qb-switch" title="최종 목표와 세부 목표 아래에 한국어 번역을 함께 보여줘요 (AI 호출 필요)">
+                <input id="objective-view-ko" type="checkbox">
+                <span class="qb-switch-track"></span>
+                <span class="qb-switch-label">한국어 번역 보기</span>
+            </label>
+            <label class="qb-switch" title="켜면 세부 목표 내용을 가리고 진행도만 보여줘요">
+                <input id="objective-quest-hide" type="checkbox">
+                <span class="qb-switch-track"></span>
+                <span class="qb-switch-label">목표 숨기기</span>
+            </label>
+        </div>
     </header>
+
+    <div id="objective-board-preview-note" class="qb-note qb-preview-note" hidden>
+        채팅이 열려 있지 않아 화면 미리보기로 열렸어요. 채팅을 열면 목표 입력 · 생성 · 체크 버튼을 쓸 수 있어요.
+    </div>
 
     <!-- 메인 퀘스트: 최종 목표 -->
     <section class="qb-panel qb-main">
         <div class="qb-ribbon"><span id="objective-board-goal-label">메인 퀘스트</span></div>
         <textarea id="objective-text" class="qb-textarea" rows="3"
             placeholder="원하는 최종 목표나 큰 줄기를 적어 보세요. 막막하면 아래 &quot;목표 추천받기&quot;를 눌러 보세요. AI가 세부 목표를 순서대로 따라가며 이야기를 진행해요."></textarea>
+
+        <div id="objective-goal-ko" class="qb-ko-block" hidden>
+            <span class="qb-ko-tag">번역</span>
+            <span id="objective-goal-ko-text" class="qb-ko-text"></span>
+        </div>
 
         <div class="qb-actions">
             <button id="objective-suggest" class="qb-btn" type="button"
@@ -55,6 +71,8 @@
         </div>
     </section>
 
+    <div id="objective-ko-status" class="qb-note" hidden></div>
+
     <!-- 퀘스트 목록 -->
     <section class="qb-panel qb-list">
         <div class="qb-ribbon"><span>퀘스트 목록</span></div>
@@ -69,7 +87,10 @@
 
         <div id="objective-current-quest" class="qb-current" data-state="empty">
             <span id="objective-current-quest-tag" class="qb-current-tag">대기</span>
-            <span id="objective-current-quest-text" class="qb-current-text"></span>
+            <div class="qb-current-body">
+                <span id="objective-current-quest-text" class="qb-current-text"></span>
+                <span id="objective-current-quest-ko" class="qb-current-ko" hidden></span>
+            </div>
         </div>
 
         <div id="objective-parent" class="qb-parent">
