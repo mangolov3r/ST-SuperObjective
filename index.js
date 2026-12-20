@@ -184,18 +184,76 @@ function onApiContextInput() {
     saveSettingsDebounced();
 }
 
+//###############################//
+//#        토큰 절약 모드         #//
+//###############################//
+// 켜져 있으면(기본) 메인 API로 보내는 확장 작업(완료 체크 · 목표 생성 · 추천 · 번역)이
+// 채팅 전체 대신 "캐릭터 요약 + 최근 몇 개 메시지"만 보내요. 번역은 채팅 없이 문장만 보내요.
+// (채팅 응답 자체와 목표 주입은 영향 없음)
+const LEAN_MAX_MESSAGES = 6;
+const LEAN_MESSAGE_CHARS = 1200;
+const LEAN_CARD_CHARS = 1200;
+
+function isLeanMode() {
+    return extension_settings.objective?.leanMode !== false;
+}
+
+function onLeanModeInput() {
+    extension_settings.objective.leanMode = Boolean($('#objective-lean-mode').prop('checked'));
+    saveSettingsDebounced();
+}
+
+async function getGenerateRaw() {
+    try {
+        const mod = await import('../../../../script.js');
+        return typeof mod.generateRaw === 'function' ? mod.generateRaw : null;
+    } catch {
+        return null;
+    }
+}
+
+// 메인 API로 호출합니다. 절약 모드면 채팅 전체 대신 줄인 맥락만 보내고, 실패하면 기존 방식으로 되돌아가요.
+async function generateMainApi(prompt, withChat) {
+    if (isLeanMode()) {
+        const raw = await getGenerateRaw();
+        if (raw) {
+            try {
+                let system = '';
+                let user = prompt;
+                if (withChat) {
+                    const [sys, usr] = buildProfileMessages(prompt, true);
+                    system = sys.content;
+                    user = usr.content;
+                }
+                const text = await raw(user, null, false, false, system);
+                if (typeof text === 'string') {
+                    return text;
+                }
+            } catch (e) {
+                console.warn('토큰 절약 호출 실패, 기본 방식으로 다시 시도해요', e);
+            }
+        }
+    }
+    return await generateQuietPrompt(prompt, false, false);
+}
+
 // 별도 API는 채팅 맥락을 모르기 때문에, 캐릭터 정보와 최근 메시지를 직접 붙여서 보내요.
-function buildProfileMessages(prompt) {
+function buildProfileMessages(prompt, lean = false) {
     const context = getContext();
-    const count = Number(extension_settings.objective?.apiContextMessages) || 10;
+    let count = Number(extension_settings.objective?.apiContextMessages) || 10;
+    if (lean) {
+        count = Math.min(count, LEAN_MAX_MESSAGES);
+    }
+    // 토큰 절약 모드에서는 긴 메시지의 끝부분(가장 최근 상황)만 보내요.
+    const clip = text => (lean && text.length > LEAN_MESSAGE_CHARS ? '…' + text.slice(-LEAN_MESSAGE_CHARS) : text);
     const recent = (context.chat ?? [])
         .filter(message => !message.is_system && message.mes)
         .slice(-count)
-        .map(message => `${message.name}: ${message.mes}`)
+        .map(message => `${message.name}: ${clip(String(message.mes))}`)
         .join('\n\n');
     const character = context.characters?.[context.characterId];
     const card = character
-        ? substituteParams([character.description, character.personality, character.scenario].filter(Boolean).join('\n')).slice(0, 3000)
+        ? substituteParams([character.description, character.personality, character.scenario].filter(Boolean).join('\n')).slice(0, lean ? LEAN_CARD_CHARS : 3000)
         : '';
     const system = (card ? `[Character: ${character.name}]\n${card}\n\n` : '') + `[Recent chat]\n${recent}`;
     return [
@@ -209,7 +267,7 @@ function buildProfileMessages(prompt) {
 async function objectiveGenerate(prompt, { withChat = true, task = 'generate' } = {}) {
     const profileId = extension_settings.objective?.apiProfileId;
     if (!profileId || !isApiTaskEnabled(task)) {
-        return await generateQuietPrompt(prompt, false, false);
+        return await generateMainApi(prompt, withChat);
     }
     try {
         const service = await loadConnectionManagerService();
@@ -479,7 +537,8 @@ async function checkTaskCompleted() {
             const prompt = substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false);
 
             // Run a quiet check to see if the task would be completed
-            const taskResponse = (await objectiveGenerate(prompt, { task: 'check' })).toLowerCase();
+            // (토큰 절약 모드에서는 알림만 위한 이 호출을 건너뛰어요)
+            const taskResponse = isLeanMode() ? '' : (await objectiveGenerate(prompt, { task: 'check' })).toLowerCase();
 
             // Clear the initial toast
             toastr.clear(toast);
@@ -2170,6 +2229,7 @@ function loadSettings() {
     // 확장 전용 API / 추천 번역 설정 표시
     $('#objective-suggest-translate').prop('checked', isSuggestTranslateOn());
     $('#objective-api-context').val(extension_settings.objective?.apiContextMessages || 10);
+    $('#objective-lean-mode').prop('checked', isLeanMode());
     refreshApiTaskCheckboxes();
     refreshApiProfileSelect();
 }
@@ -3366,6 +3426,7 @@ jQuery(async () => {
     $(document).on('change', '#objective-api-profile', onApiProfileInput);
     $(document).on('change', '.objective-api-task', onApiTaskInput);
     $(document).on('input', '#objective-api-context', onApiContextInput);
+    $(document).on('change', '#objective-lean-mode', onLeanModeInput);
     $(document).on('click', '#objective-api-refresh', refreshApiProfileSelect);
     $(document).on('click', '#objective-add-qr', addStatusQuickReply);
 
