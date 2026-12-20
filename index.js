@@ -534,7 +534,14 @@ async function markTaskCompleted() {
 const CHECK_LENIENT_DIRECTIVE = '\n\n[Judging guideline] Be lenient. Answer true if the key outcome of the task has clearly happened or has been substantially achieved in the recent messages, even if minor details, the exact wording, or some parts of the task are not fully covered. Answer false only if the task has clearly not happened yet or has barely begun. Your response must be exactly one word: true or false.';
 
 function buildCheckPrompt() {
-    return substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false) + CHECK_LENIENT_DIRECTIVE;
+    // {{task}}를 반드시 현재 목표 내용으로 채워요. (토큰 절약 모드와 별도 API 호출에는 주입된 현재 목표가 포함되지 않아서,
+    // 채워지지 않으면 AI는 무엇이 완료됐는지 판단할 수 없어요)
+    const description = currentTask?.description ?? '';
+    let prompt = substituteParamsPrompts(objectivePrompts.checkTaskCompleted, true);
+    if (description && !prompt.includes(description)) {
+        prompt += `\n\nTask to judge: [${description}]`;
+    }
+    return prompt + CHECK_LENIENT_DIRECTIVE;
 }
 
 // 응답에서 true / false를 읽어요. 생각 과정이 앞에 붙어도 마지막 판정을 써요. 못 읽으면 null.
