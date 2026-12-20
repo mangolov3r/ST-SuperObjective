@@ -1285,6 +1285,24 @@
 
 .objective-board .objective-task:hover {
     border-color: var(--c-line-strong);
+    border-style: dashed;
+    cursor: text;
+}
+
+.objective-board .objective-task:focus {
+    border-style: solid;
+}
+
+.objective-board.is-busy .objective-task {
+    pointer-events: none;
+}
+
+.objective-board .qb-task-tools [id^='objective-task-edit-'] {
+    color: var(--c-sub);
+}
+
+.objective-board .qb-task-tools [id^='objective-task-edit-']:hover {
+    color: var(--c-accent);
 }
 
 .objective-board .objective-task:focus {

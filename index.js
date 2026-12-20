@@ -904,6 +904,7 @@ class ObjectiveTask {
             </div>
             <div id="objective-task-ko-${this.id}" class="qb-task-ko" hidden></div>
             <div class="qb-task-tools">
+                <div id="objective-task-edit-${this.id}" class="objective-task-button fa-solid fa-pen fa-fw" title="목표 수정 (Enter 저장 · Esc 취소)"></div>
                 <div id="objective-task-drag-${this.id}" class="objective-task-button fa-solid fa-grip-vertical fa-fw" title="드래그해서 순서 변경"></div>
                 <div id="objective-task-add-${this.id}" class="objective-task-button fa-solid fa-plus fa-fw" title="목표 추가"></div>
                 <div id="objective-task-add-branch-${this.id}" class="objective-task-button fa-solid fa-code-fork fa-fw" title="목표 가지치기"></div>
@@ -951,6 +952,10 @@ class ObjectiveTask {
         $(`#objective-task-complete-${this.id}`).on('click', () => (this.onCompleteClick()));
         $(`#objective-task-description-${this.id}`).on('keyup', () => (this.onDescriptionUpdate()));
         $(`#objective-task-description-${this.id}`).on('focusout', () => (this.onDescriptionFocusout()));
+        $(`#objective-task-description-${this.id}`).on('focusin', () => (this.onDescriptionFocusin()));
+        $(`#objective-task-description-${this.id}`).on('keydown', (event) => (this.onDescriptionKeydown(event)));
+        $(`#objective-task-description-${this.id}`).on('paste', (event) => (this.onDescriptionPaste(event)));
+        $(`#objective-task-edit-${this.id}`).on('click', () => (this.onEditClick()));
         $(`#objective-task-delete-${this.id}`).on('click', () => (this.onDeleteClick()));
         $(`#objective-task-add-${this.id}`).on('click', () => (this.onAddClick()));
         this.branchButton.on('click', () => (this.onBranchClick()));
@@ -1040,14 +1045,65 @@ class ObjectiveTask {
         this.description = this.descriptionSpan.text();
     }
 
-    onDescriptionFocusout() {
-        this.description = this.descriptionSpan.text();
-        if (currentTask && currentTask.id === this.id) {
-            // 현재 목표를 고쳤다면 AI 프롬프트와 퀘스트바에도 바로 반영해요.
-            setCurrentTask(this.id, true);
-            updateUpcomingTasks();
-            refreshKoView();
+    onDescriptionFocusin() {
+        this.editOriginal = this.description;
+    }
+
+    onDescriptionKeydown(event) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            event.currentTarget.blur();
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            this.descriptionSpan.text(this.editOriginal ?? this.description);
+            event.currentTarget.blur();
         }
+    }
+
+    onDescriptionPaste(event) {
+        // 서식 없이 글자만 붙여넣어요.
+        event.preventDefault();
+        const text = (event.originalEvent || event).clipboardData?.getData('text/plain') ?? '';
+        document.execCommand('insertText', false, text.replace(/\s+/g, ' '));
+    }
+
+    onEditClick() {
+        const el = this.descriptionSpan.get(0);
+        if (!el) {
+            return;
+        }
+        el.focus();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        range.collapse(false);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+    }
+
+    onDescriptionFocusout() {
+        const original = this.editOriginal ?? this.description;
+        const next = this.descriptionSpan.text().replace(/\s+/g, ' ').trim();
+        if (!next) {
+            // 비워 두면 원래 내용으로 되돌려요.
+            this.description = original;
+            this.descriptionSpan.text(original);
+            if (original) {
+                toastr.warning('목표 내용이 비어 있어서 원래대로 되돌렸어요');
+            }
+            return;
+        }
+        this.description = next;
+        this.descriptionSpan.text(next);
+        if (next === original) {
+            return;
+        }
+        // 현재 · 예정 · 완료 목표 어디를 고쳤든 AI 프롬프트와 퀘스트바에 바로 반영해요.
+        if (currentTask && currentTask.id) {
+            setCurrentTask(currentTask.id, true);
+        }
+        refreshKoView();
         saveState();
     }
 
