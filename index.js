@@ -3789,7 +3789,7 @@ function updateQuestBanner() {
     renderKoView();
 }
 
-const BOARD_THEMES = ['cloud', 'notebook', 'pixel', 'glass', 'pop'];
+const BOARD_THEMES = ['cloud', 'notebook', 'pixel', 'glass', 'pop', 'gryffindor', 'christmas', 'cyber', 'hanji', 'ocean'];
 
 function applyBoardTheme() {
     const saved = extension_settings.objective?.boardTheme;
