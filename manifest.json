@@ -1,0 +1,12 @@
+{
+    "display_name": "SuperObjective (한글화)",
+    "loading_order": 5,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "ForgottenGlory",
+    "version": "1.0.0-beta-ko.1",
+    "homePage": "https://github.com/mangolov3r/ST-SuperObjective",
+    "auto_update": true
+}
