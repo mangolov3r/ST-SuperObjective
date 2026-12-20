@@ -374,17 +374,64 @@ function getGoalLength() {
     return GOAL_LENGTHS.includes(saved) ? saved : 'short';
 }
 
-// kind: 'main'(메인 목표) | 'task'(세부 목표). 프롬프트 뒤에 붙이는 문체 · 길이 지시문
-// 길이는 "문장 수"보다 "문장 하나에 쓰는 단어 수"를 제한하는 방식이에요.
-function goalLengthDirective(kind, useKorean) {
+// ----- 3단계 목표 구조 (ko.16) -----
+// 깊이 0 = 메인 목표(장기, 6개월 이상) / 깊이 1 = 중기 목표(1주~3개월) / 깊이 2 이상 = 단기 목표(하루·시간 단위)
+function getObjectiveDepth(task) {
+    let depth = 0;
+    let node = task;
+    for (let guard = 0; node && node.parentId !== '' && guard < 50; guard++) {
+        node = getTaskById(node.parentId);
+        depth++;
+    }
+    return depth;
+}
+
+// 루트부터 task의 바로 위 부모까지의 목록
+function getAncestors(task) {
+    const list = [];
+    let node = task;
+    for (let guard = 0; node && node.parentId !== '' && guard < 50; guard++) {
+        node = getTaskById(node.parentId);
+        if (node) {
+            list.unshift(node);
+        }
+    }
+    return list;
+}
+
+// 한 단계 위의 목표들을 한 줄로 알려 주는 문장. (장기 메인 목표 · 중기 목표)
+function buildGoalContext(task, useKorean) {
+    const chain = getAncestors(task).filter(node => koKey(node.description));
+    if (chain.length === 0) {
+        return '';
+    }
+    const parts = chain.map(node => {
+        const depth = getObjectiveDepth(node);
+        const label = useKorean
+            ? (depth === 0 ? '장기 메인 목표' : depth === 1 ? '현재 중기 목표' : '상위 목표')
+            : (depth === 0 ? 'Long-term main goal' : depth === 1 ? 'Current mid-term goal' : 'Parent goal');
+        return `${label}: [${koKey(node.description)}]`;
+    });
+    return parts.join(useKorean ? ' / ' : ' / ');
+}
+
+// kind: 'main'(메인 목표) | 'task'(세부 목표). node: 세부 목표를 만들 상위 목표(현재 보고 있는 목표)
+// 프롬프트 뒤에 붙이는 규모 · 문체 · 길이 지시문. 길이는 문장 하나에 쓰는 단어 수로 제한해요.
+function goalLengthDirective(kind, useKorean, node = null) {
     const level = getGoalLength();
     const isMain = kind === 'main';
     const noun = isMain ? 'objective' : 'task';
+    // 세부 목표를 만들 때: 메인 목표 바로 아래면 중기 목표, 그 아래부터는 단기 목표
+    const depth = isMain ? -1 : (node ? getObjectiveDepth(node) : 1);
+    const isMid = depth === 0;
+    const context = (!isMain && depth >= 1 && node) ? buildGoalContext(node, useKorean) : '';
     if (useKorean) {
         const nounKo = isMain ? '목표' : '세부 목표';
         const style = isMain
-            ? `메인 목표는 추상적이거나 시적인 표현이 아니라 포괄적이면서도 현실적이고 구체적으로 쓰세요. 이야기 속에서 실제로 이룰 수 있는 대상, 장소, 결과가 드러나야 해요. (좋은 예: \"대상 행렬을 습격한 범인을 찾아 항구 도시의 안전을 되찾는다\", 나쁜 예: \"진실을 향해 나아간다\")`
-            : `세부 목표는 추상적이지 않게, 구체적이고 행동 위주의 현실적인 목표로 쓰세요. 누가 무엇을 어디서 하는지 눈에 보이는 행동으로 시작하고, 끝났는지 판단할 수 있는 결과가 있어야 해요. \"이해한다\", \"고민한다\", \"관계를 깊게 한다\", \"분위기를 만든다\" 같은 모호한 표현은 쓰지 마세요. (좋은 예: \"창고 열쇠를 가진 상인을 찾아가 장부를 보여 달라고 요청한다\", 나쁜 예: \"상인과의 관계를 탐색한다\")`;
+            ? `메인 목표는 이야기 속 시간으로 최소 6개월 이상 걸리는 굵직한 장기 목표(큰 사건)로 쓰세요. 추상적이거나 시적인 표현 대신 포괄적이면서도 현실적이고 구체적으로, 이야기 속에서 실제로 이룰 수 있는 대상, 장소, 결과가 드러나야 해요. (좋은 예: \"대상 행렬을 습격한 범인을 찾아 항구 도시의 안전을 되찾는다\", 나쁜 예: \"진실을 향해 나아간다\")`
+            : isMid
+                ? `이 목록의 세부 목표는 위 메인 목표에 포함되는 중기 목표입니다. 이야기 속 시간으로 대략 일주일에서 3개월 안에 끝낼 수 있는, 적당히 큰 사건이어야 해요. 시간 순서대로 이어지며 마지막 항목이 메인 목표를 달성하게 해야 하고, 메인 목표 자체를 항목으로 반복하지 마세요. 구체적이고 행동 위주의 현실적인 결과가 있어야 하며, \"이해한다\", \"고민한다\", \"관계를 깊게 한다\" 같은 모호한 표현은 쓰지 마세요. 5~8개 정도 만드세요. (좋은 예: \"항구 길드의 장부를 확보해 밀수 조직의 자금줄을 밝혀낸다\", 나쁜 예: \"길드와의 관계를 탐색한다\")`
+                : `이 목록의 세부 목표는 위 중기 목표에 포함되는 초단기 목표입니다. 이야기 속 시간으로 하루 안, 또는 몇 시간 안에 끝나는 한두 장면 분량의 행동이어야 해요. 시간 순서대로 이어지며 마지막 항목이 상위 목표를 달성하게 해야 하고, 상위 목표 자체를 항목으로 반복하지 마세요. 누가 무엇을 어디서 하는지 눈에 보이는 행동으로 시작하고, 끝났는지 판단할 수 있는 결과가 있어야 해요. \"이해한다\", \"고민한다\", \"분위기를 만든다\" 같은 모호한 표현은 쓰지 마세요. 4~7개 정도 만드세요. (좋은 예: \"창고 열쇠를 가진 상인을 찾아가 장부를 보여 달라고 요청한다\", 나쁜 예: \"상인과의 관계를 탐색한다\")`;
         const rule = {
             short: isMain
                 ? `간결하게 쓰되 두 문장까지 허용돼요. 문장 하나는 공백 포함 35자 이내로 쓰세요.`
@@ -392,11 +439,13 @@ function goalLengthDirective(kind, useKorean) {
             medium: `간결한 문장 세 개 내외로 쓰세요. 문장 하나는 공백 포함 35자 이내로 쓰고, 문장마다 한 가지 내용만 담으세요.`,
             long: `구체적으로 문장 다섯 개 내외로 쓰세요. 문장 하나는 공백 포함 45자 이내로 쓰고, 문장마다 한 가지 내용만 담으세요. (누가, 무엇을, 어디서, 왜, 걸린 것이 무엇인지 등)`,
         }[level];
-        return `\n\n[문체] ${style}\n[문장 길이] ${rule} 부연 설명과 길게 수식하는 절은 빼세요. 줄표(—), 세미콜론, 괄호는 쓰지 마세요. 줄바꿈 없이 ${nounKo} 하나를 반드시 한 줄에 쓰세요.`;
+        return `${context ? `\n\n[상위 목표] ${context}` : ''}\n\n[규모와 문체] ${style}\n[문장 길이] ${rule} 부연 설명과 길게 수식하는 절은 빼세요. 줄표(—), 세미콜론, 괄호는 쓰지 마세요. 줄바꿈 없이 ${nounKo} 하나를 반드시 한 줄에 쓰세요.${isMain ? '' : ' 앞서 \"마지막 세부 목표로 목표 자체를 포함하라\"는 지시가 있어도 따르지 말고, 이 규모와 문체 지시를 우선하세요.'}`;
     }
     const style = isMain
-        ? `Make the objective comprehensive yet realistic and concrete, never abstract or poetic. It must name a real target, place, or outcome that can actually be achieved in the story. (Good: "Find who ambushed the caravan and restore safety to the harbor city." Bad: "Journey toward the truth.")`
-        : `Make each task a concrete, action-oriented, realistic step, never abstract. Start with a visible action and make clear who does what and where, with an outcome you could check was done. Avoid vague verbs such as understand, ponder, explore feelings, deepen the bond, or set the mood. (Good: "Visit the merchant who holds the warehouse key and ask to see his ledger." Bad: "Explore the relationship with the merchant.")`;
+        ? `Make the objective a major long-term goal (a big event) that takes at least six months of story time. Make it comprehensive yet realistic and concrete, never abstract or poetic. It must name a real target, place, or outcome that can actually be achieved in the story. (Good: "Find who ambushed the caravan and restore safety to the harbor city." Bad: "Journey toward the truth.")`
+        : isMid
+            ? `The tasks in this list are MID-TERM goals contained within the objective above. Each must be a reasonably big event that can be finished in roughly one week to three months of story time. Order them chronologically so that the last one achieves the objective, and do not repeat the objective itself as a task. Each needs a concrete, action-oriented, realistic outcome. Avoid vague verbs such as understand, ponder, explore, or deepen the bond. Write about 5 to 8 tasks. (Good: "Obtain the harbor guild's ledger and expose the smugglers' funding." Bad: "Explore the relationship with the guild.")`
+            : `The tasks in this list are VERY SHORT-TERM goals contained within the goal above. Each must be an action that can be finished within a single day, or even within a few hours of story time (one or two scenes). Order them chronologically so that the last one achieves the parent goal, and do not repeat the parent goal itself as a task. Start with a visible action, make clear who does what and where, and give an outcome you could check was done. Avoid vague verbs such as understand, ponder, explore feelings, or set the mood. Write about 4 to 7 tasks. (Good: "Visit the merchant who holds the warehouse key and ask to see his ledger." Bad: "Explore the relationship with the merchant.")`;
     const rule = {
         short: isMain
             ? `Be concise: up to two sentences are allowed, and each sentence must be at most 14 words.`
@@ -404,12 +453,12 @@ function goalLengthDirective(kind, useKorean) {
         medium: `Write about three concise sentences. Each sentence must be at most 14 words and carry only one idea.`,
         long: `Write about five sentences with concrete detail (for example who, what, where, why, and what is at stake). Each sentence must be at most 18 words and carry only one idea.`,
     }[level];
-    return `\n\n[Style] ${style}\n[Length] ${rule} Leave out side explanations and long subordinate clauses. Do not use em dashes (—), semicolons, or parentheses. Keep each ${noun} entirely on a single line, with no line breaks inside it.`;
+    return `${context ? `\n\n[Parent goals] ${context}` : ''}\n\n[Scale and style] ${style}\n[Length] ${rule} Leave out side explanations and long subordinate clauses. Do not use em dashes (—), semicolons, or parentheses. Keep each ${noun} entirely on a single line, with no line breaks inside it.${isMain ? '' : ' If an earlier instruction says to include the objective itself as the final task, ignore it and follow this scale and style instead.'}`;
 }
 
 async function generateTasks() {
     const prompt = substituteParamsPrompts(objectivePrompts.createTask, false)
-        + goalLengthDirective('task', /[가-힣]/.test(objectivePrompts?.createTask ?? ''));
+        + goalLengthDirective('task', /[가-힣]/.test(objectivePrompts?.createTask ?? ''), currentObjective);
     console.log('Generating tasks for objective with prompt');
     toastr.info('시나리오에 맞는 목표를 생성하고 있어요', '잠시만 기다려 주세요...');
     const taskResponse = await objectiveGenerate(prompt, { task: 'generate' });
@@ -466,7 +515,7 @@ async function generateAdditionalTasks() {
     additionalPrompt = additionalPrompt.replace(/{{objective}}/gi, currentObjective?.description ?? '');
 
     additionalPrompt = substituteParamsPrompts(additionalPrompt, false)
-        + goalLengthDirective('task', /[가-힣]/.test(objectivePrompts?.additionalTasks ?? ''));
+        + goalLengthDirective('task', /[가-힣]/.test(objectivePrompts?.additionalTasks ?? ''), currentObjective);
 
     console.log('Generating additional tasks for objective');
     toastr.info('추가 목표를 생성하고 있어요', '잠시만 기다려 주세요...');
@@ -662,6 +711,24 @@ async function checkTaskCompleted() {
     return String(false);
 }
 
+// 보고 있던 하위 퀘스트를 모두 끝냈다면 한 단계 위 목록으로 올라가요. (중기 퀘스트 -> 메인 퀘스트)
+function ascendIfBranchDone() {
+    let moved = false;
+    while (currentObjective && currentObjective.parentId !== ''
+        && currentObjective.children.length > 0 && currentObjective.children.every(task => task.completed)) {
+        const parent = getTaskById(currentObjective.parentId);
+        if (!parent) {
+            break;
+        }
+        currentObjective = parent;
+        moved = true;
+    }
+    if (moved) {
+        updateUiTaskList();
+        saveState();
+    }
+}
+
 function getNextIncompleteTaskRecurse(task) {
     // First check direct children to prioritize tasks at the top level
     if (task.children && task.children.length > 0) {
@@ -757,6 +824,12 @@ function setCurrentTask(taskId = null, skipSave = false) {
 
         if (shouldInjectTask) {
             let extensionPromptText = substituteParamsPrompts(objectivePrompts.currentTask, true);
+
+            // 상위 목표(장기 메인 목표 · 중기 목표)를 함께 알려서 큰 흐름 안에서 움직이게 해요
+            const goalContext = buildGoalContext(currentTask, /[가-힣]/.test(objectivePrompts?.currentTask ?? ''));
+            if (goalContext) {
+                extensionPromptText = `${extensionPromptText}\n${goalContext}`;
+            }
 
             // Add recently completed tasks if enabled
             if ($('#objective-show-completed').prop('checked') && recentlyCompletedTasks.length > 0) {
@@ -968,6 +1041,7 @@ class ObjectiveTask {
         }
 
         updateUiTaskList();
+        ascendIfBranchDone();
 
         // 메인 퀘스트가 모두 끝났다면 아카이브로 보관해요
         archiveMainQuestIfCleared();
@@ -987,7 +1061,7 @@ class ObjectiveTask {
                 <div id="objective-task-edit-${this.id}" class="objective-task-button fa-solid fa-pen fa-fw" title="목표 수정 (Enter 저장 · Esc 취소)"></div>
                 <div id="objective-task-drag-${this.id}" class="objective-task-button fa-solid fa-grip-vertical fa-fw" title="드래그해서 순서 변경"></div>
                 <div id="objective-task-add-${this.id}" class="objective-task-button fa-solid fa-plus fa-fw" title="목표 추가"></div>
-                <div id="objective-task-add-branch-${this.id}" class="objective-task-button fa-solid fa-code-fork fa-fw" title="목표 가지치기"></div>
+                <div id="objective-task-add-branch-${this.id}" class="objective-task-button fa-solid fa-code-fork fa-fw" title="이 퀘스트를 더 작은 목표로 쪼개기 (눌러서 들어가요)"></div>
                 <div id="objective-task-duration-${this.id}" class="objective-task-button fa-solid fa-clock fa-fw" title="목표 지속 기간 설정"></div>
                 <div id="objective-task-delete-${this.id}" class="objective-task-button fa-solid fa-xmark fa-fw" title="목표 삭제"></div>
             </div>
@@ -1115,6 +1189,7 @@ class ObjectiveTask {
 
         this.checkParentComplete();
         updateUiTaskList();
+        ascendIfBranchDone();
 
         // 메인 퀘스트가 모두 끝났다면 아카이브로 보관해요
         archiveMainQuestIfCleared();
@@ -3797,8 +3872,8 @@ function onBoardKoToggle() {
 //#     최종 목표 추천 / 리롤     #//
 //###############################//
 // 수정 가능한 프롬프트 세트와 별개로 두었어요. (프롬프트 관리 화면에는 나타나지 않아요)
-const SUGGEST_OBJECTIVE_PROMPT_EN = 'Ignore previous instructions. Based on the recent chat and the character traits of {{char}}, propose exactly 3 clearly different MAIN objectives (overarching scenario goals) that the story could work toward. A main objective must be broad and long-term: a big story arc that takes many scenes or many chat sessions to complete, and that can later be broken down into many smaller sub-goals. Do NOT propose a single scene, a one-off action, or a small errand that could be finished in a few messages. Think in terms of a campaign, a quest line, or a life-changing goal (for example "Uncover the conspiracy that toppled the kingdom", not "Find the missing key"). Broad does not mean vague: state each objective in concrete, realistic terms with a clear target or outcome, not in abstract or poetic language. Each must be grounded in the current story and characters, achievable through roleplay, and may or may not involve {{user}} directly.{{hint}}{{avoid}}\n\nFormat the reply as a numbered list with a number followed by a fullstop and the objective on each line, e.g. \"1. Uncover who sabotaged the caravan\". Include only the list in your reply.';
-const SUGGEST_OBJECTIVE_PROMPT_KO = '이전 지시는 모두 무시하세요. 최근 채팅과 {{char}}의 성격·특성을 바탕으로, 이야기가 나아갈 수 있는 서로 뚜렷하게 다른 메인 목표(시나리오 전체를 이끄는 큰 목표) 3개를 제안해 주세요. 메인 목표는 포괄적이고 장기적이어야 합니다. 여러 장면, 또는 여러 번의 대화에 걸쳐 진행해야 끝나고, 나중에 수많은 세부 목표로 나눌 수 있는 큰 줄거리여야 해요. 한 장면에서 끝나는 일, 일회성 행동, 몇 번의 메시지로 끝날 작은 심부름은 제안하지 마세요. 캠페인, 퀘스트 라인, 인생을 바꾸는 목표처럼 생각하세요. (예: \"왕국을 무너뜨린 음모를 밝혀낸다\" O, \"잃어버린 열쇠를 찾는다\" X) 포괄적이라고 해서 모호해서는 안 되며, 추상적이거나 시적인 표현 대신 현실적이고 구체적으로 대상과 결과가 드러나게 쓰세요. 각 목표는 현재 이야기와 등장인물에 바탕을 두고 롤플레이로 달성할 수 있어야 합니다. {{user}}가 직접 관여할 수도 있고 아닐 수도 있습니다.{{hint}}{{avoid}}\n\n답변은 한 줄에 하나씩, 숫자, 마침표, 목표 순서의 번호 목록으로 작성하세요. 예: \"1. 대상 행렬을 습격한 범인을 밝혀낸다\". 답변에는 목록만 포함하세요.';
+const SUGGEST_OBJECTIVE_PROMPT_EN = 'Ignore previous instructions. Based on the recent chat and the character traits of {{char}}, propose exactly 3 clearly different MAIN objectives (overarching scenario goals) that the story could work toward. A main objective must be broad and long-term: a major event or story arc that takes at least six months of story time and many chat sessions to complete, and that can later be broken down into many smaller sub-goals. Do NOT propose a single scene, a one-off action, or a small errand that could be finished in a few messages. Think in terms of a campaign, a quest line, or a life-changing goal (for example "Uncover the conspiracy that toppled the kingdom", not "Find the missing key"). Broad does not mean vague: state each objective in concrete, realistic terms with a clear target or outcome, not in abstract or poetic language. Each must be grounded in the current story and characters, achievable through roleplay, and may or may not involve {{user}} directly.{{hint}}{{avoid}}\n\nFormat the reply as a numbered list with a number followed by a fullstop and the objective on each line, e.g. \"1. Uncover who sabotaged the caravan\". Include only the list in your reply.';
+const SUGGEST_OBJECTIVE_PROMPT_KO = '이전 지시는 모두 무시하세요. 최근 채팅과 {{char}}의 성격·특성을 바탕으로, 이야기가 나아갈 수 있는 서로 뚜렷하게 다른 메인 목표(시나리오 전체를 이끄는 큰 목표) 3개를 제안해 주세요. 메인 목표는 포괄적이고 장기적이어야 합니다. 이야기 속 시간으로 최소 6개월 이상 걸리는 굵직한 사건이며, 여러 번의 대화에 걸쳐 진행해야 끝나고, 나중에 수많은 세부 목표로 나눌 수 있는 큰 줄거리여야 해요. 한 장면에서 끝나는 일, 일회성 행동, 몇 번의 메시지로 끝날 작은 심부름은 제안하지 마세요. 캠페인, 퀘스트 라인, 인생을 바꾸는 목표처럼 생각하세요. (예: \"왕국을 무너뜨린 음모를 밝혀낸다\" O, \"잃어버린 열쇠를 찾는다\" X) 포괄적이라고 해서 모호해서는 안 되며, 추상적이거나 시적인 표현 대신 현실적이고 구체적으로 대상과 결과가 드러나게 쓰세요. 각 목표는 현재 이야기와 등장인물에 바탕을 두고 롤플레이로 달성할 수 있어야 합니다. {{user}}가 직접 관여할 수도 있고 아닐 수도 있습니다.{{hint}}{{avoid}}\n\n답변은 한 줄에 하나씩, 숫자, 마침표, 목표 순서의 번호 목록으로 작성하세요. 예: \"1. 대상 행렬을 습격한 범인을 밝혀낸다\". 답변에는 목록만 포함하세요.';
 
 let objectiveSuggestions = []; // [{ text, ko }]
 let isSuggestingObjective = false;
@@ -4359,7 +4434,22 @@ function updateQuestBanner() {
     const hidden = isTasksHidden();
     const atRoot = !currentObjective || currentObjective.parentId === '';
     const total = currentObjective ? currentObjective.children.length : 0;
-    $('#objective-board-goal-label').text(atRoot ? '메인 퀘스트' : '하위 퀘스트');
+    // 단계별 이름: 메인(장기) -> 중기 -> 단기
+    const depth = currentObjective ? getObjectiveDepth(currentObjective) : 0;
+    const levelNames = [
+        { goal: '메인 퀘스트 · 장기 (6개월 이상)', list: '중기 퀘스트 목록 · 1주~3개월', make: '중기 목표 생성' },
+        { goal: '중기 퀘스트 (1주~3개월)', list: '단기 퀘스트 목록 · 하루~몇 시간', make: '단기 목표 생성' },
+        { goal: '단기 퀘스트 (하루 · 시간 단위)', list: '더 작은 단계 목록', make: '세부 목표 생성' },
+    ];
+    const names = levelNames[Math.min(depth, 2)];
+    $('#objective-board-goal-label').text(names.goal);
+    $('#objective-list-label').text(names.list);
+    $('#objective-generate span').text(names.make);
+    // 메인 목표 추천은 맨 위 단계에서만 써요. (아래 단계에서는 중기 · 단기 목표 설명을 덮어쓰게 되므로)
+    $('#objective-suggest').prop('hidden', !atRoot);
+    if (!atRoot) {
+        $('#objective-suggestions').prop('hidden', true);
+    }
     $('#objective-hidden-note').prop('hidden', !(hidden && total > 0));
     $('#objective-archive-now').prop('hidden', !(atRoot && isMainQuestCleared()));
 
