@@ -366,8 +366,38 @@ function substituteParamsPrompts(content, substituteGlobal) {
 }
 
 // Call Quiet Generate to create task list using character context, then convert to tasks. Should not be called much.
+// ----- 목표 문장 길이 (짧게 / 중간 / 길게) -----
+const GOAL_LENGTHS = ['short', 'medium', 'long'];
+
+function getGoalLength() {
+    const saved = extension_settings.objective?.goalLength;
+    return GOAL_LENGTHS.includes(saved) ? saved : 'short';
+}
+
+// kind: 'main'(메인 목표) | 'task'(세부 목표). 프롬프트 뒤에 붙이는 길이 지시문
+function goalLengthDirective(kind, useKorean) {
+    const level = getGoalLength();
+    const noun = kind === 'main' ? 'objective' : 'task';
+    if (useKorean) {
+        const nounKo = kind === 'main' ? '목표' : '세부 목표';
+        const rule = {
+            short: `각 ${nounKo}는 핵심 목표만 담아 정확히 한 문장으로 쓰세요.`,
+            medium: `각 ${nounKo}는 세 문장 내외로 쓰세요.`,
+            long: `각 ${nounKo}는 구체적으로, 다섯 문장 내외로 쓰세요. (누가, 무엇을, 어디서, 왜, 걸린 것이 무엇인지 등)`,
+        }[level];
+        return `\n\n[문장 길이] ${rule} 줄바꿈 없이 ${nounKo} 하나를 반드시 한 줄에 쓰세요.`;
+    }
+    const rule = {
+        short: `Write each ${noun} as exactly ONE sentence that states only the core goal.`,
+        medium: `Write each ${noun} in about three sentences.`,
+        long: `Write each ${noun} in detail, in about five sentences (for example who, what, where, why, and what is at stake).`,
+    }[level];
+    return `\n\n[Length] ${rule} Keep each ${noun} entirely on a single line, with no line breaks inside it.`;
+}
+
 async function generateTasks() {
-    const prompt = substituteParamsPrompts(objectivePrompts.createTask, false);
+    const prompt = substituteParamsPrompts(objectivePrompts.createTask, false)
+        + goalLengthDirective('task', /[가-힣]/.test(objectivePrompts?.createTask ?? ''));
     console.log('Generating tasks for objective with prompt');
     toastr.info('시나리오에 맞는 목표를 생성하고 있어요', '잠시만 기다려 주세요...');
     const taskResponse = await objectiveGenerate(prompt, { task: 'generate' });
@@ -423,7 +453,8 @@ async function generateAdditionalTasks() {
     // Make sure objective is replaced before calling substituteParamsPrompts
     additionalPrompt = additionalPrompt.replace(/{{objective}}/gi, currentObjective?.description ?? '');
 
-    additionalPrompt = substituteParamsPrompts(additionalPrompt, false);
+    additionalPrompt = substituteParamsPrompts(additionalPrompt, false)
+        + goalLengthDirective('task', /[가-힣]/.test(objectivePrompts?.additionalTasks ?? ''));
 
     console.log('Generating additional tasks for objective');
     toastr.info('추가 목표를 생성하고 있어요', '잠시만 기다려 주세요...');
@@ -741,6 +772,8 @@ function setCurrentTask(taskId = null, skipSave = false) {
     } else {
         context.setExtensionPrompt(MODULE_NAME, '', extension_prompt_types.NONE, 0);
         console.info('No current task');
+        // 메인 목표를 모두 클리어했다면 기록해 둬요. (다음 에피소드 추천에 쓰여요)
+        archiveIfCleared();
     }
 
     updateQuestBanner();
@@ -1745,6 +1778,7 @@ function saveState() {
         completionHistory: chat_metadata.objective.completionHistory,
         statistics: chat_metadata.objective.statistics,
         koCache: chat_metadata.objective?.koCache ?? {},
+        pastObjectives: chat_metadata.objective?.pastObjectives ?? [],
     };
 
     saveMetadataDebounced();
@@ -3504,6 +3538,11 @@ jQuery(async () => {
     });
     $(document).on('click', '.qb-editor-save', saveActiveEditor);
     $(document).on('click', '.qb-editor-cancel', closeActiveEditor);
+    $(document).on('change', '#objective-goal-length', function () {
+        const value = String($(this).val());
+        extension_settings.objective.goalLength = GOAL_LENGTHS.includes(value) ? value : 'short';
+        saveSettingsDebounced();
+    });
     $(document).on('change', '#objective-auto-en', () => {
         extension_settings.objective.autoEnInput = $('#objective-auto-en').prop('checked');
         saveSettingsDebounced();
@@ -3694,8 +3733,8 @@ function onBoardKoToggle() {
 //#     최종 목표 추천 / 리롤     #//
 //###############################//
 // 수정 가능한 프롬프트 세트와 별개로 두었어요. (프롬프트 관리 화면에는 나타나지 않아요)
-const SUGGEST_OBJECTIVE_PROMPT_EN = 'Ignore previous instructions. Based on the recent chat and the character traits of {{char}}, propose exactly 3 clearly different MAIN objectives (overarching scenario goals) that the story could work toward. A main objective must be broad and long-term: a big story arc that takes many scenes or many chat sessions to complete, and that can later be broken down into many smaller sub-goals. Do NOT propose a single scene, a one-off action, or a small errand that could be finished in a few messages. Think in terms of a campaign, a quest line, or a life-changing goal (for example "Uncover the conspiracy behind the kingdom\'s collapse and restore its rightful ruler", not "Find the missing key"). Each must be one or two sentences, grounded in the current story and characters, achievable through roleplay, and may or may not involve {{user}} directly.{{hint}}{{avoid}}\n\nFormat the reply as a numbered list with a number followed by a fullstop and the objective on each line, e.g. \"1. Uncover who sabotaged the caravan and bring the guilty to justice\". Include only the list in your reply.';
-const SUGGEST_OBJECTIVE_PROMPT_KO = '이전 지시는 모두 무시하세요. 최근 채팅과 {{char}}의 성격·특성을 바탕으로, 이야기가 나아갈 수 있는 서로 뚜렷하게 다른 메인 목표(시나리오 전체를 이끄는 큰 목표) 3개를 제안해 주세요. 메인 목표는 포괄적이고 장기적이어야 합니다. 여러 장면, 또는 여러 번의 대화에 걸쳐 진행해야 끝나고, 나중에 수많은 세부 목표로 나눌 수 있는 큰 줄거리여야 해요. 한 장면에서 끝나는 일, 일회성 행동, 몇 번의 메시지로 끝날 작은 심부름은 제안하지 마세요. 캠페인, 퀘스트 라인, 인생을 바꾸는 목표처럼 생각하세요. (예: \"왕국이 무너진 음모를 밝혀내고 정당한 통치자를 되찾는다\" O, \"잃어버린 열쇠를 찾는다\" X) 각 목표는 한두 문장이며, 현재 이야기와 등장인물에 바탕을 두고 롤플레이로 달성할 수 있어야 합니다. {{user}}가 직접 관여할 수도 있고 아닐 수도 있습니다.{{hint}}{{avoid}}\n\n답변은 한 줄에 하나씩, 숫자, 마침표, 목표 순서의 번호 목록으로 작성하세요. 예: \"1. 대상 행렬을 습격한 범인을 밝혀내고 죄값을 치르게 한다\". 답변에는 목록만 포함하세요.';
+const SUGGEST_OBJECTIVE_PROMPT_EN = 'Ignore previous instructions. Based on the recent chat and the character traits of {{char}}, propose exactly 3 clearly different MAIN objectives (overarching scenario goals) that the story could work toward. A main objective must be broad and long-term: a big story arc that takes many scenes or many chat sessions to complete, and that can later be broken down into many smaller sub-goals. Do NOT propose a single scene, a one-off action, or a small errand that could be finished in a few messages. Think in terms of a campaign, a quest line, or a life-changing goal (for example "Uncover the conspiracy behind the kingdom\'s collapse and restore its rightful ruler", not "Find the missing key"). Each must be grounded in the current story and characters, achievable through roleplay, and may or may not involve {{user}} directly.{{hint}}{{avoid}}\n\nFormat the reply as a numbered list with a number followed by a fullstop and the objective on each line, e.g. \"1. Uncover who sabotaged the caravan and bring the guilty to justice\". Include only the list in your reply.';
+const SUGGEST_OBJECTIVE_PROMPT_KO = '이전 지시는 모두 무시하세요. 최근 채팅과 {{char}}의 성격·특성을 바탕으로, 이야기가 나아갈 수 있는 서로 뚜렷하게 다른 메인 목표(시나리오 전체를 이끄는 큰 목표) 3개를 제안해 주세요. 메인 목표는 포괄적이고 장기적이어야 합니다. 여러 장면, 또는 여러 번의 대화에 걸쳐 진행해야 끝나고, 나중에 수많은 세부 목표로 나눌 수 있는 큰 줄거리여야 해요. 한 장면에서 끝나는 일, 일회성 행동, 몇 번의 메시지로 끝날 작은 심부름은 제안하지 마세요. 캠페인, 퀘스트 라인, 인생을 바꾸는 목표처럼 생각하세요. (예: \"왕국이 무너진 음모를 밝혀내고 정당한 통치자를 되찾는다\" O, \"잃어버린 열쇠를 찾는다\" X) 각 목표는 현재 이야기와 등장인물에 바탕을 두고 롤플레이로 달성할 수 있어야 합니다. {{user}}가 직접 관여할 수도 있고 아닐 수도 있습니다.{{hint}}{{avoid}}\n\n답변은 한 줄에 하나씩, 숫자, 마침표, 목표 순서의 번호 목록으로 작성하세요. 예: \"1. 대상 행렬을 습격한 범인을 밝혀내고 죄값을 치르게 한다\". 답변에는 목록만 포함하세요.';
 
 let objectiveSuggestions = []; // [{ text, ko }]
 let isSuggestingObjective = false;
@@ -3842,6 +3881,29 @@ function onSuggestTranslateInput() {
 }
 
 // reroll=true면 직전 추천과 겹치지 않게 다시 요청합니다.
+// 메인 목표(루트)의 세부 목표를 모두 완료했다면 "끝난 에피소드"로 기록합니다.
+function archiveIfCleared() {
+    const root = taskTree;
+    if (!root || !chat_metadata.objective) {
+        return;
+    }
+    const desc = koKey(root.description);
+    if (!desc || !root.children || root.children.length === 0 || !root.children.every(task => task.completed)) {
+        return;
+    }
+    if (!Array.isArray(chat_metadata.objective.pastObjectives)) {
+        chat_metadata.objective.pastObjectives = [];
+    }
+    const list = chat_metadata.objective.pastObjectives;
+    if (!list.includes(desc)) {
+        list.push(desc);
+        while (list.length > 8) {
+            list.shift();
+        }
+        saveMetadataDebounced();
+    }
+}
+
 async function suggestObjectives(reroll = false) {
     if (isSuggestingObjective) {
         return;
@@ -3857,7 +3919,18 @@ async function suggestObjectives(reroll = false) {
 
     try {
         const useKorean = /[가-힣]/.test(objectivePrompts?.createTask ?? '');
-        const hintText = String($('#objective-text').val() ?? '').trim();
+        archiveIfCleared();
+        const past = Array.isArray(chat_metadata.objective?.pastObjectives) ? chat_metadata.objective.pastObjectives : [];
+        let hintText = String($('#objective-text').val() ?? '').trim();
+        // 이미 끝낸 메인 목표가 입력칸에 남아 있으면 힌트로 쓰지 않아요. (같은 목표를 또 추천하지 않게)
+        if (past.includes(koKey(hintText))) {
+            hintText = '';
+        }
+        const history = past.length > 0
+            ? (useKorean
+                ? `\n\n이 이야기에서 이미 완료한 메인 목표(지난 에피소드)는 다음과 같습니다:\n${past.map(x => `- ${x}`).join('\n')}\n이번에는 다음 에피소드를 이끌 새로운 장기 메인 목표를 제안하세요. 지금까지의 이야기 전개와 현재 상황을 이어받되, 완료한 목표와 분명히 다른 새로운 큰 줄거리여야 하며, 완료한 목표를 반복하거나 단순히 이어서 연장하지 마세요.`
+                : `\n\nThe following main objectives have ALREADY been completed in this story (previous episodes):\n${past.map(x => `- ${x}`).join('\n')}\nThis time, propose NEW long-term main objectives that could drive the next episode. Build on how the story has developed and its current situation, but each must be a clearly different new story arc; do not repeat the completed objectives or merely extend them.`)
+            : '';
         const hint = hintText
             ? (useKorean ? `\n\n사용자가 적어 둔 대략적인 아이디어(참고만 하세요): "${hintText}"` : `\n\nThe user's rough idea (use only as a hint): "${hintText}"`)
             : '';
@@ -3869,7 +3942,7 @@ async function suggestObjectives(reroll = false) {
 
         const template = useKorean ? SUGGEST_OBJECTIVE_PROMPT_KO : SUGGEST_OBJECTIVE_PROMPT_EN;
         // 사용자 입력에 {{...}}가 있어도 템플릿으로 해석되지 않게 매크로 치환 뒤에 힌트를 붙입니다.
-        const prompt = substituteParams(template.replace('{{hint}}', '').replace('{{avoid}}', '')) + hint + avoid;
+        const prompt = substituteParams(template.replace('{{hint}}', '').replace('{{avoid}}', '')) + history + hint + avoid + goalLengthDirective('main', useKorean);
         const response = await objectiveGenerate(prompt, { task: 'suggest' });
 
         const parsed = parseNumberedList(response).slice(0, 3);
@@ -4125,6 +4198,7 @@ function initQuestBoard() {
     $('#objective-quest-hide').prop('checked', hidden);
     $('#objective-view-ko').prop('checked', isBoardKoOn());
     $('#objective-auto-en').prop('checked', isAutoEnOn());
+    $('#objective-goal-length').val(getGoalLength());
     $('#objective-suggest-translate').prop('checked', isSuggestTranslateOn());
     koRetryBlocked = new Set();
     // 채팅이 없으면 화면만 보여 주고, 작업 버튼은 잠가요.
