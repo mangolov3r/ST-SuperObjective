@@ -106,9 +106,13 @@
         <div id="objective-current-quest" class="qb-current" data-state="empty">
             <span id="objective-current-quest-tag" class="qb-current-tag">대기</span>
             <div class="qb-current-body">
-                <span id="objective-current-quest-text" class="qb-current-text"></span>
+                <span id="objective-current-quest-text" class="qb-current-text" spellcheck="false"></span>
                 <span id="objective-current-quest-ko" class="qb-current-ko" hidden></span>
             </div>
+            <button id="objective-current-quest-edit" class="qb-current-edit" type="button" hidden
+                title="진행 중인 퀘스트를 바로 수정해요 (Enter 저장 · Esc 취소)" aria-label="진행 중인 퀘스트 수정">
+                <i class="fa-solid fa-pen"></i>
+            </button>
         </div>
 
         <div id="objective-parent" class="qb-parent">

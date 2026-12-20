@@ -1082,9 +1082,60 @@
 
 .qb-current-body {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 3px;
     min-width: 0;
+}
+
+/* 퀘스트바에서 바로 수정 */
+.objective-board .qb-current-text[data-editable='1'] {
+    padding: 1px 4px;
+    margin: -1px -4px;
+    border-radius: 8px;
+    outline: 1px dashed transparent;
+    cursor: text;
+    transition: outline-color 0.15s, background 0.15s;
+}
+
+.objective-board .qb-current-text[data-editable='1']:hover {
+    outline-color: var(--c-line-strong);
+}
+
+.objective-board .qb-current-text[data-editable='1']:focus {
+    background: var(--bg-field);
+    outline: 2px solid var(--c-accent);
+}
+
+.objective-board .qb-current-edit {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    color: var(--c-sub);
+    font-size: var(--fs-sm);
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-btn);
+    cursor: pointer;
+}
+
+.objective-board .qb-current-edit[hidden] {
+    display: none;
+}
+
+.objective-board .qb-current-edit:hover {
+    color: var(--c-accent);
+    background: var(--bg-field);
+}
+
+.objective-board.is-busy .qb-current-text,
+.objective-board.is-busy .qb-current-edit {
+    pointer-events: none;
+    opacity: 0.6;
 }
 
 .objective-board .qb-current-text {

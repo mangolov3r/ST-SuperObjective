@@ -1042,6 +1042,12 @@ class ObjectiveTask {
 
     onDescriptionFocusout() {
         this.description = this.descriptionSpan.text();
+        if (currentTask && currentTask.id === this.id) {
+            // 현재 목표를 고쳤다면 AI 프롬프트와 퀘스트바에도 바로 반영해요.
+            setCurrentTask(this.id, true);
+            updateUpcomingTasks();
+            refreshKoView();
+        }
         saveState();
     }
 
@@ -3291,6 +3297,11 @@ jQuery(async () => {
     getContainer().append(settingsHtml);
 
     $(document).on('click', '#objective-generate', () => runBoardAction('세부 목표를 만드는 중...', onGenerateObjectiveClick));
+    $(document).on('focusin', '#objective-current-quest-text[contenteditable="true"]', onQuestBannerFocusIn);
+    $(document).on('keydown', '#objective-current-quest-text[contenteditable="true"]', onQuestBannerKeydown);
+    $(document).on('paste', '#objective-current-quest-text[contenteditable="true"]', onQuestBannerPaste);
+    $(document).on('focusout', '#objective-current-quest-text[contenteditable="true"]', commitQuestBannerEdit);
+    $(document).on('click', '#objective-current-quest-edit', onQuestBannerEditClick);
     $(document).on('click', '#objective-generate-more', () => runBoardAction('세부 목표를 더 만드는 중...', onGenerateAdditionalTasksClick));
     $(document).on('input', '#objective-chat-depth', onChatDepthInput);
     $(document).on('input', '#objective-check-frequency', onCheckFrequencyInput);
@@ -3846,8 +3857,84 @@ function updateQuestBanner() {
     }
     banner.attr('data-state', state);
     $('#objective-current-quest-tag').text(tag);
-    $('#objective-current-quest-text').text(text);
+    const textEl = $('#objective-current-quest-text');
+    // 직접 고치는 중이면 입력 중인 글을 덮어쓰지 않아요.
+    if (!textEl.is(':focus')) {
+        textEl.text(text);
+    }
+    // 진행 중인 퀘스트일 때만 바로 수정할 수 있어요. (숨기기 · 대기 · 클리어 상태는 잠김)
+    const editable = state === 'active';
+    textEl.attr('contenteditable', editable ? 'true' : 'false').attr('data-editable', editable ? '1' : '0');
+    $('#objective-current-quest-edit').prop('hidden', !editable);
     renderKoView();
+}
+
+// 퀘스트바(진행 중인 퀘스트 배너)에서 현재 목표를 바로 수정합니다.
+let questBannerOriginal = '';
+
+function commitQuestBannerEdit() {
+    const el = $('#objective-current-quest-text');
+    if (!currentTask || !currentTask.id || !currentTask.description) {
+        return;
+    }
+    const next = el.text().replace(/\s+/g, ' ').trim();
+    if (!next) {
+        el.text(currentTask.description);
+        toastr.warning('목표 내용이 비어 있어서 원래대로 되돌렸어요');
+        return;
+    }
+    el.text(next);
+    if (next === currentTask.description) {
+        return;
+    }
+    currentTask.description = next;
+    // 목록의 해당 줄도 같은 글로 맞춰요.
+    if (currentTask.descriptionSpan && currentTask.descriptionSpan.length) {
+        currentTask.descriptionSpan.text(next);
+    }
+    // 바뀐 목표를 AI 프롬프트에 바로 다시 주입하고 저장해요.
+    setCurrentTask(currentTask.id, true);
+    updateUpcomingTasks();
+    saveState();
+    refreshKoView();
+    toastr.success('현재 퀘스트를 수정했어요', '목표 수정');
+}
+
+function onQuestBannerFocusIn() {
+    questBannerOriginal = currentTask?.description ?? '';
+}
+
+function onQuestBannerKeydown(event) {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        event.currentTarget.blur();
+    } else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        $(event.currentTarget).text(questBannerOriginal);
+        event.currentTarget.blur();
+    }
+}
+
+function onQuestBannerPaste(event) {
+    // 서식 없이 글자만 붙여넣어요.
+    event.preventDefault();
+    const text = (event.originalEvent || event).clipboardData?.getData('text/plain') ?? '';
+    document.execCommand('insertText', false, text.replace(/\s+/g, ' '));
+}
+
+function onQuestBannerEditClick() {
+    const el = $('#objective-current-quest-text').get(0);
+    if (!el || el.getAttribute('contenteditable') !== 'true') {
+        return;
+    }
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
 }
 
 const BOARD_THEMES = ['white', 'blueberry', 'sage', 'cloud', 'notebook', 'pixel', 'glass', 'pop', 'gryffindor', 'christmas', 'bear', 'candy', 'ocean'];
