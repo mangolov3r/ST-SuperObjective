@@ -381,18 +381,18 @@ function goalLengthDirective(kind, useKorean) {
     if (useKorean) {
         const nounKo = kind === 'main' ? '목표' : '세부 목표';
         const rule = {
-            short: `각 ${nounKo}는 핵심 목표만 담아 정확히 한 문장으로 쓰세요.`,
-            medium: `각 ${nounKo}는 세 문장 내외로 쓰세요.`,
-            long: `각 ${nounKo}는 구체적으로, 다섯 문장 내외로 쓰세요. (누가, 무엇을, 어디서, 왜, 걸린 것이 무엇인지 등)`,
+            short: `각 ${nounKo}는 핵심만 담은 짧은 한 문장으로, 공백 포함 40자 이내로 쓰세요. 규모가 큰 목표여도 최대한 적은 단어로 표현하세요. 부연 설명, 이유, 예시, 수식하는 긴 절은 모두 빼세요. (예: "대상 행렬을 습격한 범인을 밝혀낸다")`,
+            medium: `각 ${nounKo}는 짧고 평이한 문장 세 개 내외로 쓰세요. 문장마다 한 가지 내용만 담으세요.`,
+            long: `각 ${nounKo}는 구체적으로, 문장 다섯 개 내외로 쓰세요. (누가, 무엇을, 어디서, 왜, 걸린 것이 무엇인지 등) 문장마다 한 가지 내용만 담으세요.`,
         }[level];
-        return `\n\n[문장 길이] ${rule} 줄바꿈 없이 ${nounKo} 하나를 반드시 한 줄에 쓰세요.`;
+        return `\n\n[문장 길이] ${rule} 줄표(—), 세미콜론, 괄호는 쓰지 마세요. 줄바꿈 없이 ${nounKo} 하나를 반드시 한 줄에 쓰세요.`;
     }
     const rule = {
-        short: `Write each ${noun} as exactly ONE sentence that states only the core goal.`,
-        medium: `Write each ${noun} in about three sentences.`,
-        long: `Write each ${noun} in detail, in about five sentences (for example who, what, where, why, and what is at stake).`,
+        short: `Write each ${noun} as ONE short sentence of at most 12 words that states only the core goal. Even if the goal is big in scope, express it in as few words as possible. Leave out explanations, reasons, examples, and long subordinate clauses. (Example: "Uncover who sabotaged the caravan.")`,
+        medium: `Write each ${noun} in about three short, plain sentences. Put only one idea in each sentence.`,
+        long: `Write each ${noun} in detail, in about five sentences (for example who, what, where, why, and what is at stake). Put only one idea in each sentence.`,
     }[level];
-    return `\n\n[Length] ${rule} Keep each ${noun} entirely on a single line, with no line breaks inside it.`;
+    return `\n\n[Length] ${rule} Do not use em dashes (—), semicolons, or parentheses. Keep each ${noun} entirely on a single line, with no line breaks inside it.`;
 }
 
 async function generateTasks() {
@@ -530,6 +530,23 @@ async function markTaskCompleted() {
     }
 }
 
+// 완료 판정을 덜 엄격하게 만드는 지시문. 저장된 프롬프트와 관계없이 판정 때마다 뒤에 붙여요.
+const CHECK_LENIENT_DIRECTIVE = '\n\n[Judging guideline] Be lenient. Answer true if the key outcome of the task has clearly happened or has been substantially achieved in the recent messages, even if minor details, the exact wording, or some parts of the task are not fully covered. Answer false only if the task has clearly not happened yet or has barely begun. Your response must be exactly one word: true or false.';
+
+function buildCheckPrompt() {
+    return substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false) + CHECK_LENIENT_DIRECTIVE;
+}
+
+// 응답에서 true / false를 읽어요. 생각 과정이 앞에 붙어도 마지막 판정을 써요. 못 읽으면 null.
+function parseCheckAnswer(text) {
+    const cleaned = String(text ?? '').toLowerCase().replace(/<think>[\s\S]*?<\/think>/g, '');
+    const matches = cleaned.match(/\b(true|false)\b/g);
+    if (!matches) {
+        return null;
+    }
+    return matches[matches.length - 1] === 'true';
+}
+
 // Call Quiet Generate to check if a task is completed
 async function checkTaskCompleted() {
     // Make sure there are tasks
@@ -565,7 +582,7 @@ async function checkTaskCompleted() {
             console.debug(`Task ${currentTask.id} has duration ${currentTask.duration}, but only ${currentTask.elapsedMessages} messages have passed`);
 
             // Prepare the check prompt (but don't send it yet)
-            const prompt = substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false);
+            const prompt = buildCheckPrompt();
 
             // Run a quiet check to see if the task would be completed
             // (토큰 절약 모드에서는 알림만 위한 이 호출을 건너뛰어요)
@@ -575,7 +592,7 @@ async function checkTaskCompleted() {
             toastr.clear(toast);
 
             // If the task would be completed but duration requirement not met, show a special message
-            if (taskResponse.includes('true')) {
+            if (parseCheckAnswer(taskResponse) === true) {
                 console.debug(`Task ${currentTask.id} would be completed but duration requirement not met: ${currentTask.elapsedMessages}/${currentTask.duration} messages passed`);
                 toastr.warning(`목표는 달성됐지만 지속 기간을 채우지 못했어요: ${currentTask.elapsedMessages}/${currentTask.duration}개 메시지`, '지속 기간 미충족');
             }
@@ -594,8 +611,8 @@ async function checkTaskCompleted() {
 
     // At this point either there's no duration requirement or the requirement has been met
     // Generate the prompt and get response
-    const prompt = substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false);
-    const taskResponse = (await objectiveGenerate(prompt, { task: 'check' })).toLowerCase();
+    const prompt = buildCheckPrompt();
+    const taskResponse = String(await objectiveGenerate(prompt, { task: 'check' }) ?? '');
 
     // Clear the "checking" toast
     toastr.clear(toast);
@@ -604,13 +621,16 @@ async function checkTaskCompleted() {
     checkCounter = Number($('#objective-check-frequency').val());
 
     // Check response if task complete
-    if (taskResponse.includes('true')) {
+    const answer = parseCheckAnswer(taskResponse);
+    if (answer === true) {
         console.info(`Character determined task '${currentTask.description}' is completed.`);
         currentTask.completeTask();
         toastr.success(`목표 "${currentTask.description}" 완료!`, '목표 완료');
         return String(true);
-    } else if (!(taskResponse.includes('false'))) {
+    } else if (answer === null) {
         console.warn(`checkTaskCompleted response did not contain true or false. taskResponse: ${taskResponse}`);
+        toastr.warning('AI 응답에서 true/false를 읽지 못해 완료 여부를 알 수 없었어요', '목표 확인');
+        setCurrentTask(taskId);
     } else {
         console.debug(`Checked task completion. taskResponse: ${taskResponse}`);
         // Show a toast notification when task is not completed
@@ -3733,8 +3753,8 @@ function onBoardKoToggle() {
 //#     최종 목표 추천 / 리롤     #//
 //###############################//
 // 수정 가능한 프롬프트 세트와 별개로 두었어요. (프롬프트 관리 화면에는 나타나지 않아요)
-const SUGGEST_OBJECTIVE_PROMPT_EN = 'Ignore previous instructions. Based on the recent chat and the character traits of {{char}}, propose exactly 3 clearly different MAIN objectives (overarching scenario goals) that the story could work toward. A main objective must be broad and long-term: a big story arc that takes many scenes or many chat sessions to complete, and that can later be broken down into many smaller sub-goals. Do NOT propose a single scene, a one-off action, or a small errand that could be finished in a few messages. Think in terms of a campaign, a quest line, or a life-changing goal (for example "Uncover the conspiracy behind the kingdom\'s collapse and restore its rightful ruler", not "Find the missing key"). Each must be grounded in the current story and characters, achievable through roleplay, and may or may not involve {{user}} directly.{{hint}}{{avoid}}\n\nFormat the reply as a numbered list with a number followed by a fullstop and the objective on each line, e.g. \"1. Uncover who sabotaged the caravan and bring the guilty to justice\". Include only the list in your reply.';
-const SUGGEST_OBJECTIVE_PROMPT_KO = '이전 지시는 모두 무시하세요. 최근 채팅과 {{char}}의 성격·특성을 바탕으로, 이야기가 나아갈 수 있는 서로 뚜렷하게 다른 메인 목표(시나리오 전체를 이끄는 큰 목표) 3개를 제안해 주세요. 메인 목표는 포괄적이고 장기적이어야 합니다. 여러 장면, 또는 여러 번의 대화에 걸쳐 진행해야 끝나고, 나중에 수많은 세부 목표로 나눌 수 있는 큰 줄거리여야 해요. 한 장면에서 끝나는 일, 일회성 행동, 몇 번의 메시지로 끝날 작은 심부름은 제안하지 마세요. 캠페인, 퀘스트 라인, 인생을 바꾸는 목표처럼 생각하세요. (예: \"왕국이 무너진 음모를 밝혀내고 정당한 통치자를 되찾는다\" O, \"잃어버린 열쇠를 찾는다\" X) 각 목표는 현재 이야기와 등장인물에 바탕을 두고 롤플레이로 달성할 수 있어야 합니다. {{user}}가 직접 관여할 수도 있고 아닐 수도 있습니다.{{hint}}{{avoid}}\n\n답변은 한 줄에 하나씩, 숫자, 마침표, 목표 순서의 번호 목록으로 작성하세요. 예: \"1. 대상 행렬을 습격한 범인을 밝혀내고 죄값을 치르게 한다\". 답변에는 목록만 포함하세요.';
+const SUGGEST_OBJECTIVE_PROMPT_EN = 'Ignore previous instructions. Based on the recent chat and the character traits of {{char}}, propose exactly 3 clearly different MAIN objectives (overarching scenario goals) that the story could work toward. A main objective must be broad and long-term: a big story arc that takes many scenes or many chat sessions to complete, and that can later be broken down into many smaller sub-goals. Do NOT propose a single scene, a one-off action, or a small errand that could be finished in a few messages. Think in terms of a campaign, a quest line, or a life-changing goal (for example "Uncover the conspiracy that toppled the kingdom", not "Find the missing key"). Each must be grounded in the current story and characters, achievable through roleplay, and may or may not involve {{user}} directly.{{hint}}{{avoid}}\n\nFormat the reply as a numbered list with a number followed by a fullstop and the objective on each line, e.g. \"1. Uncover who sabotaged the caravan\". Include only the list in your reply.';
+const SUGGEST_OBJECTIVE_PROMPT_KO = '이전 지시는 모두 무시하세요. 최근 채팅과 {{char}}의 성격·특성을 바탕으로, 이야기가 나아갈 수 있는 서로 뚜렷하게 다른 메인 목표(시나리오 전체를 이끄는 큰 목표) 3개를 제안해 주세요. 메인 목표는 포괄적이고 장기적이어야 합니다. 여러 장면, 또는 여러 번의 대화에 걸쳐 진행해야 끝나고, 나중에 수많은 세부 목표로 나눌 수 있는 큰 줄거리여야 해요. 한 장면에서 끝나는 일, 일회성 행동, 몇 번의 메시지로 끝날 작은 심부름은 제안하지 마세요. 캠페인, 퀘스트 라인, 인생을 바꾸는 목표처럼 생각하세요. (예: \"왕국을 무너뜨린 음모를 밝혀낸다\" O, \"잃어버린 열쇠를 찾는다\" X) 각 목표는 현재 이야기와 등장인물에 바탕을 두고 롤플레이로 달성할 수 있어야 합니다. {{user}}가 직접 관여할 수도 있고 아닐 수도 있습니다.{{hint}}{{avoid}}\n\n답변은 한 줄에 하나씩, 숫자, 마침표, 목표 순서의 번호 목록으로 작성하세요. 예: \"1. 대상 행렬을 습격한 범인을 밝혀낸다\". 답변에는 목록만 포함하세요.';
 
 let objectiveSuggestions = []; // [{ text, ko }]
 let isSuggestingObjective = false;
