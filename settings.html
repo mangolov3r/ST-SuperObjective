@@ -8,109 +8,143 @@
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
-            <div id="objectiveExtensionDrawerContents">
-                <label for="objective-text"><small>시나리오(최종 목표)를 입력하고 세부 목표를 생성하세요.
-                        AI가 세부 목표를 순서대로 따라가며 자동으로 이야기를 진행합니다.</small></label>
-                <textarea id="objective-text" type="text" class="text_pole textarea_compact" rows="4"></textarea>
-                <div class="objective_block flex-container">
-                    <input id="objective-generate" class="menu_button" type="submit" value="세부 목표 자동 생성" />
-                    <input id="objective-generate-more" class="menu_button" type="submit" value="세부 목표 추가 생성" />
-                    <input id="objective-clear" class="menu_button" type="submit" value="목표 초기화" />
-                    <label class="checkbox_label"><input id="objective-hide-tasks" type="checkbox">목표 숨기기</label>
-                </div>
-                <div id="objective-parent" class="objective_block flex-container">
-                    <i class="objective-task-button fa-solid fa-circle-left fa-2x" title="상위 목표로 이동"></i>
-                    <small>상위 목표로 이동</small>
-                </div>
-                <!-- 진행률 표시줄은 JavaScript가 여기에 삽입합니다 -->
-                <!-- 필터 및 정렬 컨트롤은 JavaScript가 여기에 삽입합니다 -->
-                <div id="objective-tasks"> </div>
-                <div class="objective_block marginBottom10">
-                    <div class="objective_block objective_block_control flex1 flexFlowColumn">
-                        <label for="objective-chat-depth">채팅 내 주입 위치</label>
-                        <input id="objective-chat-depth" class="text_pole widthUnset" type="number" min="0" max="99" />
+            <div id="objectiveExtensionDrawerContents" class="objective-card-stack">
+
+                <!-- 카드 1: 최종 목표 -->
+                <section class="objective-card">
+                    <h4 class="objective-card-title">최종 목표</h4>
+                    <textarea id="objective-text" type="text" class="text_pole textarea_compact objective-round-input"
+                        rows="4"
+                        placeholder="원하는 최종 목표나 큰 줄기를 입력한 뒤 세부 목표를 생성하세요. AI가 세부 목표를 순서대로 따라가며 자동으로 이야기를 진행합니다."></textarea>
+                    <div class="objective-card-row">
+                        <input id="objective-generate" class="menu_button" type="submit" value="세부 목표 자동 생성" />
+                        <input id="objective-generate-more" class="menu_button" type="submit" value="세부 목표 추가 생성" />
+                        <input id="objective-clear" class="menu_button" type="submit" value="목표 초기화" />
+                        <label class="checkbox_label objective-hide-label"><input id="objective-hide-tasks"
+                                type="checkbox">목표 숨기기</label>
                     </div>
-                    <br>
+                </section>
+
+                <!-- 카드 2: 세부 목표 목록 -->
+                <section class="objective-card">
+                    <div id="objective-parent" class="objective_block flex-container">
+                        <i class="objective-task-button fa-solid fa-circle-left fa-2x" title="상위 목표로 이동"></i>
+                        <small>상위 목표로 이동</small>
+                    </div>
+                    <!-- 진행률 표시줄은 JavaScript가 여기에 삽입합니다 -->
+                    <!-- 필터 및 정렬 컨트롤은 JavaScript가 여기에 삽입합니다 -->
+                    <div id="objective-tasks"> </div>
+                </section>
+
+                <!-- 카드 3: 달성 확인 현황 -->
+                <section class="objective-card objective-card-status">
+                    <div class="objective-status-line">
+                        <span>다음 AI 완료 체크까지 남은 메시지: <span id="objective-counter">0</span></span>
+                        <input id="objective-check-now" class="menu_button" type="button" value="지금 완료 체크"
+                            title="AI가 현재 목표 달성 여부를 지금 바로 확인합니다" />
+                    </div>
+                    <div class="objective-card-row">
+                        <input id="objective-view-status" class="menu_button" type="button" value="목표 달성 현황 보기"
+                            title="슬래시 명령어 /objstatus 와 같은 팝업이 열려요" />
+                        <input id="objective-add-qr" class="menu_button" type="button" value="QR 버튼 추가"
+                            title="Quick Reply에 '목표 현황' 버튼을 만듭니다" />
+                    </div>
+                </section>
+
+                <!-- 카드 4: 주입·확인 설정 -->
+                <section class="objective-card">
+                    <h4 class="objective-card-title">주입 · 확인 설정</h4>
+                    <div class="objective_block marginBottom10">
+                        <div class="objective_block objective_block_control flex1 flexFlowColumn">
+                            <label for="objective-chat-depth">채팅 내 주입 위치</label>
+                            <input id="objective-chat-depth" class="text_pole widthUnset" type="number" min="0"
+                                max="99" />
+                        </div>
+                        <br>
+                        <div class="objective_block objective_block_control flex1">
+                            <label for="objective-check-frequency">목표 달성 확인 주기</label>
+                            <input id="objective-check-frequency" class="text_pole widthUnset" type="number" min="0"
+                                max="99" />
+                            <small>(0 = 사용 안 함)</small>
+                        </div>
+                    </div>
+                    <div class="objective_block_control flex-container alignitemscenter marginBottom10">
+                        <label class="checkbox_label"><input id="objective-swipes-decrement"
+                                type="checkbox">스와이프도 확인 주기에 포함</label>
+                    </div>
+                    <div class="objective_block objective_block_control flex1 marginBottom10">
+                        <label for="objective-injection-frequency">목표 주입 주기</label>
+                        <input id="objective-injection-frequency" class="text_pole widthUnset" type="number" min="1"
+                            max="99" value="1" />
+                        <small>(목표를 주입하는 메시지 간격)</small>
+                    </div>
+                    <div class="objective_block objective_block_control flex1 marginBottom10">
+                        <label for="objective-prompt-role">목표 프롬프트 역할</label>
+                        <select id="objective-prompt-role" class="text_pole">
+                            <option value="assistant">어시스턴트</option>
+                            <option value="user">유저</option>
+                            <option value="system">시스템</option>
+                        </select>
+                        <small>(목표가 컨텍스트에 주입되는 방식)</small>
+                    </div>
                     <div class="objective_block objective_block_control flex1">
-                        <label for="objective-check-frequency">목표 달성 확인 주기</label>
-                        <input id="objective-check-frequency" class="text_pole widthUnset" type="number" min="0"
-                            max="99" />
-                        <small>(0 = 사용 안 함)</small>
+                        <label for="objective-prompt-language">프롬프트 언어</label>
+                        <select id="objective-prompt-language" class="text_pole">
+                            <option value="default">English (기본)</option>
+                            <option value="default-ko">한국어 (번역)</option>
+                            <option value="custom" hidden>사용자 지정</option>
+                        </select>
+                        <small>(목표 생성·달성 확인·주입에 쓰는 프롬프트의 언어. 새 채팅에도 적용돼요)</small>
                     </div>
-                </div>
-                <div class="objective_block_control flex-container alignitemscenter marginBottom10">
-                    <label class="checkbox_label"><input id="objective-swipes-decrement" type="checkbox">스와이프도
-                        확인 주기에 포함</label>
-                </div>
-                <span> 다음 AI 목표 달성 확인까지 남은 메시지 수: <span id="objective-counter">0</span></span>
-                <div class="objective_block objective_block_control flex1 marginBottom10">
-                    <label for="objective-injection-frequency">목표 주입 주기</label>
-                    <input id="objective-injection-frequency" class="text_pole widthUnset" type="number" min="1"
-                        max="99" value="1" />
-                    <small>(목표를 주입하는 메시지 간격)</small>
-                </div>
-                <div class="objective_block objective_block_control flex1 marginBottom10">
-                    <label for="objective-prompt-role">목표 프롬프트 역할</label>
-                    <select id="objective-prompt-role" class="text_pole">
-                        <option value="assistant">어시스턴트</option>
-                        <option value="user">유저</option>
-                        <option value="system">시스템</option>
-                    </select>
-                    <small>(목표가 컨텍스트에 주입되는 방식)</small>
-                </div>
-                <div class="objective_block objective_block_control flex1 marginBottom10">
-                    <label for="objective-prompt-language">프롬프트 언어</label>
-                    <select id="objective-prompt-language" class="text_pole">
-                        <option value="default">English (기본)</option>
-                        <option value="default-ko">한국어 (번역)</option>
-                        <option value="custom" hidden>사용자 지정</option>
-                    </select>
-                    <small>(목표 생성·달성 확인·주입에 쓰는 프롬프트의 언어. 새 채팅에도 적용돼요)</small>
-                </div>
+                </section>
 
-                <!-- 최근 완료한 목표 설정 -->
-                <div class="objective_block marginTop10">
-                    <div class="objective_block_control flex-container alignitemscenter">
-                        <label class="checkbox_label"><input id="objective-show-completed" type="checkbox">완료한
-                            목표를 프롬프트에 포함</label>
+                <!-- 카드 5: 완료 · 예정 목표 -->
+                <section class="objective-card">
+                    <h4 class="objective-card-title">프롬프트에 포함할 목표</h4>
+                    <!-- 최근 완료한 목표 설정 -->
+                    <div class="objective_block">
+                        <div class="objective_block_control flex-container alignitemscenter">
+                            <label class="checkbox_label"><input id="objective-show-completed"
+                                    type="checkbox">완료한 목표를 프롬프트에 포함</label>
+                        </div>
+                        <div class="objective_block_control flex-container alignitemscenter">
+                            <label for="objective-completed-count">포함할 완료 목표 수:</label>
+                            <input id="objective-completed-count" class="text_pole widthUnset" type="number" min="1"
+                                max="10" value="3" />
+                            <input id="objective-view-completed" class="menu_button" type="button" value="목표 보기" />
+                            <input id="objective-purge-completed" class="menu_button" type="button" value="목표 비우기" />
+                        </div>
                     </div>
-                    <div class="objective_block_control flex-container alignitemscenter">
-                        <label for="objective-completed-count">포함할 완료 목표 수:</label>
-                        <input id="objective-completed-count" class="text_pole widthUnset" type="number" min="1"
-                            max="10" value="3" />
-                        <input id="objective-view-completed" class="menu_button" type="button" value="목표 보기" />
-                        <input id="objective-purge-completed" class="menu_button" type="button" value="목표 비우기" />
-                    </div>
-                </div>
 
-                <!-- 예정된 목표 설정 -->
-                <div class="objective_block marginTop10">
-                    <div class="objective_block_control flex-container alignitemscenter">
-                        <label class="checkbox_label"><input id="objective-show-upcoming" type="checkbox">예정된
-                            목표를 프롬프트에 포함</label>
+                    <!-- 예정된 목표 설정 -->
+                    <div class="objective_block marginTop10">
+                        <div class="objective_block_control flex-container alignitemscenter">
+                            <label class="checkbox_label"><input id="objective-show-upcoming"
+                                    type="checkbox">예정된 목표를 프롬프트에 포함</label>
+                        </div>
+                        <div class="objective_block_control flex-container alignitemscenter">
+                            <label for="objective-upcoming-count">포함할 예정 목표 수:</label>
+                            <input id="objective-upcoming-count" class="text_pole widthUnset" type="number" min="1"
+                                max="10" value="3" />
+                            <input id="objective-view-upcoming" class="menu_button" type="button" value="목표 보기" />
+                            <input id="objective-purge-upcoming" class="menu_button" type="button" value="목표 비우기" />
+                        </div>
                     </div>
-                    <div class="objective_block_control flex-container alignitemscenter">
-                        <label for="objective-upcoming-count">포함할 예정 목표 수:</label>
-                        <input id="objective-upcoming-count" class="text_pole widthUnset" type="number" min="1" max="10"
-                            value="3" />
-                        <input id="objective-view-upcoming" class="menu_button" type="button" value="목표 보기" />
-                        <input id="objective-purge-upcoming" class="menu_button" type="button" value="목표 비우기" />
+                </section>
+
+                <!-- 카드 6: 관리 -->
+                <section class="objective-card">
+                    <h4 class="objective-card-title">관리</h4>
+                    <div class="objective-card-row">
+                        <input id="objective_prompt_edit" class="menu_button" type="submit" value="프롬프트 관리" />
+                        <input id="objective_templates" class="menu_button" type="submit" value="템플릿 관리" />
                     </div>
-                </div>
-
-                <!-- 목표 관리 버튼 -->
-                <div class="objective_block flex-container flexWrap">
-                    <input id="objective_prompt_edit" class="menu_button" type="submit" value="프롬프트 관리" />
-                    <input id="objective_templates" class="menu_button" type="submit" value="템플릿 관리" />
-                </div>
-
-                <!-- 내보내기/가져오기 및 통계 버튼 -->
-                <div class="objective_block flex-container flexWrap marginTop10">
-                    <input id="objective_export" class="menu_button" type="submit" value="목표 내보내기" />
-                    <input id="objective_import" class="menu_button" type="submit" value="목표 가져오기" />
-                    <input id="objective_statistics" class="menu_button" type="submit" value="통계" />
-                </div>
-                <hr class="sysHR">
+                    <div class="objective-card-row">
+                        <input id="objective_export" class="menu_button" type="submit" value="목표 내보내기" />
+                        <input id="objective_import" class="menu_button" type="submit" value="목표 가져오기" />
+                        <input id="objective_statistics" class="menu_button" type="submit" value="통계" />
+                    </div>
+                </section>
             </div>
         </div>
     </div>

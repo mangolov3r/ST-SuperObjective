@@ -1600,7 +1600,7 @@ function updateUiTaskList() {
     } else {
         // Show button to add tasks if there are none
         $('#objective-tasks').append(`
-        <input id="objective-task-add-first" type="button" class="menu_button" value="목표 추가">
+        <input id="objective-task-add-first" type="button" class="menu_button" value="첫 목표 추가">
         `);
         $('#objective-task-add-first').on('click', () => {
             const newTask = currentObjective.addTask('');
@@ -3146,11 +3146,22 @@ jQuery(async () => {
         returns: 'true 또는 false',
     }));
 
+    SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+        name: 'objstatus',
+        aliases: ['objective-status'],
+        callback: showObjectiveStatus,
+        helpString: '현재 목표 달성 현황을 팝업으로 보여줍니다. Quick Reply 버튼에 연결해 쓸 수 있어요',
+        returns: '빈 문자열',
+    }));
+
     // Add event listeners for the buttons defined in settings.html
     $(document).on('click', '#objective_templates', onManageTemplatesClick);
     $(document).on('click', '#objective_export', exportTasks);
     $(document).on('click', '#objective_import', importTasks);
     $(document).on('click', '#objective_statistics', showStatistics);
+    $(document).on('click', '#objective-check-now', () => { checkTaskCompleted(); });
+    $(document).on('click', '#objective-view-status', showObjectiveStatus);
+    $(document).on('click', '#objective-add-qr', addStatusQuickReply);
 
     $(document).on('click', '#objective-swipes-decrement', onSwipesDecrementInput);
     $(document).on('input', '#objective-injection-frequency', onInjectionFrequencyInput);
@@ -3172,6 +3183,122 @@ jQuery(async () => {
     // Add event listener for the prompt role dropdown
     selectElement.on('change', onPromptRoleInput);
 });
+
+//###############################//
+//#   목표 달성 현황 팝업 / QR    #//
+//###############################//
+function escapeHtmlText(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+function renderStatusTree(task, currentId) {
+    if (!task.children || task.children.length === 0) {
+        return '';
+    }
+    let html = '<ul>';
+    for (const child of task.children) {
+        const isCurrent = !child.completed && child.id === currentId;
+        const cls = child.completed ? 'done' : (isCurrent ? 'current' : '');
+        const icon = child.completed ? 'fa-circle-check' : (isCurrent ? 'fa-location-dot' : 'fa-circle');
+        const label = child.description && child.description.trim() ? escapeHtmlText(child.description) : '(내용 없음)';
+        html += `<li><div class="objective-status-item ${cls}"><i class="fa-solid ${icon}"></i><span>${label}</span></div>${renderStatusTree(child, currentId)}</li>`;
+    }
+    html += '</ul>';
+    return html;
+}
+
+// 현재 목표 달성 현황을 팝업으로 보여줍니다. (슬래시 명령어 /objstatus, QR 버튼, 설정 패널 버튼이 공통으로 사용)
+async function showObjectiveStatus() {
+    if (!taskTree || taskTree.children.length === 0) {
+        toastr.info('아직 세부 목표가 없어요');
+        return '';
+    }
+
+    const total = countAllTasks(taskTree);
+    const done = countCompletedTasks(taskTree);
+    const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+    const hidden = Boolean(chat_metadata.objective?.hideTasks);
+    const currentId = currentTask && currentTask.id !== undefined ? currentTask.id : null;
+    const frequency = Number($('#objective-check-frequency').val()) || 0;
+    const counterText = frequency > 0 ? `${checkCounter}개 메시지 후` : '사용 안 함';
+
+    let html = '<div class="objective_status_popup">';
+    html += '<h3>목표 달성 현황</h3>';
+
+    if (hidden) {
+        html += '<div class="objective-status-card"><div class="objective-status-note">"목표 숨기기"가 켜져 있어서 목표 내용은 보여주지 않아요.</div></div>';
+    } else {
+        const goal = taskTree.description && taskTree.description.trim() ? escapeHtmlText(taskTree.description) : '(최종 목표가 비어 있어요)';
+        html += `<div class="objective-status-card"><h4>최종 목표</h4><div class="objective-status-goal">${goal}</div></div>`;
+    }
+
+    html += `<div class="objective-status-card">
+        <h4>진행률</h4>
+        <div class="objective-status-progress-label"><span>${done}/${total}개 완료</span><span>${percent}%</span></div>
+        <div class="progress-bar-container"><div class="progress-bar" style="width: ${percent}%"></div></div>
+    </div>`;
+
+    if (!hidden) {
+        const currentText = currentTask && currentTask.description ? escapeHtmlText(currentTask.description) : '';
+        if (currentText && !currentTask.completed) {
+            html += `<div class="objective-status-card"><h4>현재 목표</h4><div class="objective-status-goal">${currentText}</div></div>`;
+        } else if (done === total) {
+            html += '<div class="objective-status-card"><h4>현재 목표</h4><div>모든 목표를 달성했어요 🎉</div></div>';
+        }
+        html += `<div class="objective-status-card"><h4>전체 목표</h4><div class="objective-status-tree">${renderStatusTree(taskTree, currentId)}</div></div>`;
+    }
+
+    html += `<div class="objective-status-card"><h4>달성 확인</h4><div class="objective-status-note">다음 AI 완료 체크: ${counterText}</div></div>`;
+    html += '</div>';
+
+    await callGenericPopup(html, POPUP_TYPE.TEXT, '', { allowVerticalScrolling: true, okButton: '닫기' });
+    return '';
+}
+
+// Quick Reply 확장에 "목표 현황" 버튼을 만듭니다. QR API를 못 찾으면 수동 방법을 안내합니다.
+async function addStatusQuickReply() {
+    const QR_SET_NAME = 'SuperObjective';
+    const QR_LABEL = '🎯 목표 현황';
+    const api = globalThis.quickReplyApi;
+
+    const manualGuide = () => callGenericPopup(
+        '<div class="objective_status_popup"><h3>QR 버튼 직접 추가</h3>'
+        + '<div class="objective-status-card">'
+        + '<p>확장 프로그램 패널의 <b>Quick Reply</b>에서 새 QR 세트를 만들고, 버튼을 하나 추가해 주세요.</p>'
+        + '<ul><li>라벨: <code>🎯 목표 현황</code></li><li>메시지(스크립트): <code>/objstatus</code></li></ul>'
+        + '<p>세트를 켜면 채팅창 위에 버튼이 생기고, 누르면 목표 달성 현황 팝업이 떠요.</p>'
+        + '</div></div>',
+        POPUP_TYPE.TEXT, '', { allowVerticalScrolling: true, okButton: '닫기' });
+
+    if (!api || typeof api.createSet !== 'function' || typeof api.createQuickReply !== 'function') {
+        toastr.warning('Quick Reply API를 찾지 못했어요. 직접 추가하는 방법을 알려드릴게요.');
+        await manualGuide();
+        return;
+    }
+
+    try {
+        const existingSet = typeof api.getSetByName === 'function' ? api.getSetByName(QR_SET_NAME) : null;
+        if (!existingSet) {
+            await api.createSet(QR_SET_NAME, {});
+        }
+        const existingQr = typeof api.getQrByLabel === 'function' ? api.getQrByLabel(QR_SET_NAME, QR_LABEL) : null;
+        if (!existingQr) {
+            await api.createQuickReply(QR_SET_NAME, QR_LABEL, { message: '/objstatus', title: '목표 달성 현황 보기' });
+        }
+        if (typeof api.addGlobalSet === 'function') {
+            try {
+                await api.addGlobalSet(QR_SET_NAME, true);
+            } catch (e) {
+                console.debug('QR 세트가 이미 전역으로 켜져 있을 수 있어요', e);
+            }
+        }
+        toastr.success('QR 버튼을 추가했어요. 채팅창 위의 "🎯 목표 현황"을 눌러보세요.');
+    } catch (e) {
+        console.warn('QR 버튼 자동 추가 실패', e);
+        toastr.warning('QR 버튼을 자동으로 만들지 못했어요. 직접 추가하는 방법을 알려드릴게요.');
+        await manualGuide();
+    }
+}
 
 // Update the UI to show how many recently completed tasks are being tracked
 function updateCompletedTasksCount() {
