@@ -2934,3 +2934,122 @@
 .objective-board .qb-current.is-editing > :not(.qb-editor):not(.qb-current-tag) {
     display: none;
 }
+
+
+/* ---------- 완료한 퀘스트 구분선 (ko.15.2) ---------- */
+.objective-board .qb-done-divider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0 8px;
+    color: var(--c-done-ink);
+    font-size: var(--fs-xs);
+    font-weight: 800;
+}
+
+.objective-board .qb-done-divider::before,
+.objective-board .qb-done-divider::after {
+    content: '';
+    flex: 1;
+    height: 0;
+    border-top: 1.5px dashed var(--c-done-line);
+}
+
+/* ---------- 아카이브 (ko.15.2) ---------- */
+.objective-board .qb-badge {
+    min-width: 16px;
+    padding: 0 5px;
+    color: var(--c-on-accent);
+    font-size: var(--fs-xs);
+    font-weight: 800;
+    line-height: 16px;
+    text-align: center;
+    background: var(--c-accent);
+    border-radius: 999px;
+}
+
+.objective-board .qb-archive-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.objective-board .qb-archive-entry {
+    padding: 8px 10px;
+    background: var(--bg-row);
+    border: var(--bd-w) var(--bd-style) var(--c-line);
+    border-radius: var(--r-row);
+}
+
+.objective-board .qb-archive-entry > summary {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    cursor: pointer;
+    list-style-position: inside;
+}
+
+.objective-board .qb-archive-goal {
+    color: var(--c-text);
+    font-weight: 800;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.objective-board .qb-archive-meta,
+.objective-board .qb-archive-date {
+    color: var(--c-mute);
+    font-size: var(--fs-xs);
+}
+
+.objective-board .qb-archive-ko {
+    display: block;
+    margin-top: 2px;
+    color: var(--c-sub);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.objective-board .qb-archive-quests {
+    margin: 8px 0 0;
+    padding: 0 0 0 14px;
+    list-style: none;
+    border-left: 2px solid var(--c-done-line);
+}
+
+.objective-board .qb-archive-quests .qb-archive-quests {
+    margin-top: 4px;
+}
+
+.objective-board .qb-archive-quests li {
+    margin: 0 0 5px;
+}
+
+.objective-board .qb-archive-quest {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    color: var(--c-text);
+    line-height: 1.5;
+}
+
+.objective-board .qb-archive-quest i {
+    flex: none;
+    margin-top: 0.3em;
+    color: var(--c-done);
+    font-size: 0.9em;
+}
+
+.objective-board .qb-archive-text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.objective-board .qb-archive-tools {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 6px;
+}

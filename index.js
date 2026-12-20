@@ -374,25 +374,37 @@ function getGoalLength() {
     return GOAL_LENGTHS.includes(saved) ? saved : 'short';
 }
 
-// kind: 'main'(메인 목표) | 'task'(세부 목표). 프롬프트 뒤에 붙이는 길이 지시문
+// kind: 'main'(메인 목표) | 'task'(세부 목표). 프롬프트 뒤에 붙이는 문체 · 길이 지시문
+// 길이는 "문장 수"보다 "문장 하나에 쓰는 단어 수"를 제한하는 방식이에요.
 function goalLengthDirective(kind, useKorean) {
     const level = getGoalLength();
-    const noun = kind === 'main' ? 'objective' : 'task';
+    const isMain = kind === 'main';
+    const noun = isMain ? 'objective' : 'task';
     if (useKorean) {
-        const nounKo = kind === 'main' ? '목표' : '세부 목표';
+        const nounKo = isMain ? '목표' : '세부 목표';
+        const style = isMain
+            ? `메인 목표는 추상적이거나 시적인 표현이 아니라 포괄적이면서도 현실적이고 구체적으로 쓰세요. 이야기 속에서 실제로 이룰 수 있는 대상, 장소, 결과가 드러나야 해요. (좋은 예: \"대상 행렬을 습격한 범인을 찾아 항구 도시의 안전을 되찾는다\", 나쁜 예: \"진실을 향해 나아간다\")`
+            : `세부 목표는 추상적이지 않게, 구체적이고 행동 위주의 현실적인 목표로 쓰세요. 누가 무엇을 어디서 하는지 눈에 보이는 행동으로 시작하고, 끝났는지 판단할 수 있는 결과가 있어야 해요. \"이해한다\", \"고민한다\", \"관계를 깊게 한다\", \"분위기를 만든다\" 같은 모호한 표현은 쓰지 마세요. (좋은 예: \"창고 열쇠를 가진 상인을 찾아가 장부를 보여 달라고 요청한다\", 나쁜 예: \"상인과의 관계를 탐색한다\")`;
         const rule = {
-            short: `각 ${nounKo}는 핵심만 담은 짧은 한 문장으로, 공백 포함 40자 이내로 쓰세요. 규모가 큰 목표여도 최대한 적은 단어로 표현하세요. 부연 설명, 이유, 예시, 수식하는 긴 절은 모두 빼세요. (예: "대상 행렬을 습격한 범인을 밝혀낸다")`,
-            medium: `각 ${nounKo}는 짧고 평이한 문장 세 개 내외로 쓰세요. 문장마다 한 가지 내용만 담으세요.`,
-            long: `각 ${nounKo}는 구체적으로, 문장 다섯 개 내외로 쓰세요. (누가, 무엇을, 어디서, 왜, 걸린 것이 무엇인지 등) 문장마다 한 가지 내용만 담으세요.`,
+            short: isMain
+                ? `간결하게 쓰되 두 문장까지 허용돼요. 문장 하나는 공백 포함 35자 이내로 쓰세요.`
+                : `간결한 한 문장으로 쓰고, 공백 포함 40자 이내로 쓰세요.`,
+            medium: `간결한 문장 세 개 내외로 쓰세요. 문장 하나는 공백 포함 35자 이내로 쓰고, 문장마다 한 가지 내용만 담으세요.`,
+            long: `구체적으로 문장 다섯 개 내외로 쓰세요. 문장 하나는 공백 포함 45자 이내로 쓰고, 문장마다 한 가지 내용만 담으세요. (누가, 무엇을, 어디서, 왜, 걸린 것이 무엇인지 등)`,
         }[level];
-        return `\n\n[문장 길이] ${rule} 줄표(—), 세미콜론, 괄호는 쓰지 마세요. 줄바꿈 없이 ${nounKo} 하나를 반드시 한 줄에 쓰세요.`;
+        return `\n\n[문체] ${style}\n[문장 길이] ${rule} 부연 설명과 길게 수식하는 절은 빼세요. 줄표(—), 세미콜론, 괄호는 쓰지 마세요. 줄바꿈 없이 ${nounKo} 하나를 반드시 한 줄에 쓰세요.`;
     }
+    const style = isMain
+        ? `Make the objective comprehensive yet realistic and concrete, never abstract or poetic. It must name a real target, place, or outcome that can actually be achieved in the story. (Good: "Find who ambushed the caravan and restore safety to the harbor city." Bad: "Journey toward the truth.")`
+        : `Make each task a concrete, action-oriented, realistic step, never abstract. Start with a visible action and make clear who does what and where, with an outcome you could check was done. Avoid vague verbs such as understand, ponder, explore feelings, deepen the bond, or set the mood. (Good: "Visit the merchant who holds the warehouse key and ask to see his ledger." Bad: "Explore the relationship with the merchant.")`;
     const rule = {
-        short: `Write each ${noun} as ONE short sentence of at most 12 words that states only the core goal. Even if the goal is big in scope, express it in as few words as possible. Leave out explanations, reasons, examples, and long subordinate clauses. (Example: "Uncover who sabotaged the caravan.")`,
-        medium: `Write each ${noun} in about three short, plain sentences. Put only one idea in each sentence.`,
-        long: `Write each ${noun} in detail, in about five sentences (for example who, what, where, why, and what is at stake). Put only one idea in each sentence.`,
+        short: isMain
+            ? `Be concise: up to two sentences are allowed, and each sentence must be at most 14 words.`
+            : `Write ONE concise sentence of at most 16 words.`,
+        medium: `Write about three concise sentences. Each sentence must be at most 14 words and carry only one idea.`,
+        long: `Write about five sentences with concrete detail (for example who, what, where, why, and what is at stake). Each sentence must be at most 18 words and carry only one idea.`,
     }[level];
-    return `\n\n[Length] ${rule} Do not use em dashes (—), semicolons, or parentheses. Keep each ${noun} entirely on a single line, with no line breaks inside it.`;
+    return `\n\n[Style] ${style}\n[Length] ${rule} Leave out side explanations and long subordinate clauses. Do not use em dashes (—), semicolons, or parentheses. Keep each ${noun} entirely on a single line, with no line breaks inside it.`;
 }
 
 async function generateTasks() {
@@ -631,8 +643,9 @@ async function checkTaskCompleted() {
     const answer = parseCheckAnswer(taskResponse);
     if (answer === true) {
         console.info(`Character determined task '${currentTask.description}' is completed.`);
+        const doneDescription = currentTask.description;
         currentTask.completeTask();
-        toastr.success(`목표 "${currentTask.description}" 완료!`, '목표 완료');
+        toastr.success(`목표 "${doneDescription}" 완료!`, '목표 완료');
         return String(true);
     } else if (answer === null) {
         console.warn(`checkTaskCompleted response did not contain true or false. taskResponse: ${taskResponse}`);
@@ -718,6 +731,10 @@ function setCurrentTask(taskId = null, skipSave = false) {
             currentTask = getTaskById(taskId);
         } catch (e) {
             console.warn(`Failed to set current task with ID ${taskId}: ${e}`);
+            currentTask = getNextIncompleteTaskRecurse(taskTree) || {};
+        }
+        // 아카이브로 보관돼 사라진 퀘스트 ID일 수 있어요. (getTaskById가 null을 돌려줘요)
+        if (!currentTask) {
             currentTask = getNextIncompleteTaskRecurse(taskTree) || {};
         }
     }
@@ -951,6 +968,9 @@ class ObjectiveTask {
         }
 
         updateUiTaskList();
+
+        // 메인 퀘스트가 모두 끝났다면 아카이브로 보관해요
+        archiveMainQuestIfCleared();
     }
 
     // Add a single task to the UI and attach event listeners for user edits
@@ -1095,6 +1115,9 @@ class ObjectiveTask {
 
         this.checkParentComplete();
         updateUiTaskList();
+
+        // 메인 퀘스트가 모두 끝났다면 아카이브로 보관해요
+        archiveMainQuestIfCleared();
     }
 
     onDeleteClick() {
@@ -1133,7 +1156,12 @@ class ObjectiveTask {
     }
 
     onAddClick() {
-        const addAtIndex = this.getIndex() + 1;
+        // 완료한 퀘스트에서 눌렀다면 남은 퀘스트의 맨 끝에 넣어요. (새 목표는 남은 퀘스트 구역에 보여요)
+        let addAtIndex = this.getIndex() + 1;
+        if (this.completed) {
+            const lastRemaining = currentObjective.children.map(task => task.completed).lastIndexOf(false);
+            addAtIndex = lastRemaining + 1;
+        }
         const newTask = currentObjective.addTask('새 목표', addAtIndex);
         updateUiTaskList();
         saveState();
@@ -1806,6 +1834,7 @@ function saveState() {
         statistics: chat_metadata.objective.statistics,
         koCache: chat_metadata.objective?.koCache ?? {},
         pastObjectives: chat_metadata.objective?.pastObjectives ?? [],
+        archivedObjectives: chat_metadata.objective?.archivedObjectives ?? [],
     };
 
     saveMetadataDebounced();
@@ -1857,9 +1886,17 @@ function updateUiTaskList() {
     }
 
     if (currentObjective && currentObjective.children.length > 0) {
-        // Add tasks to UI
-        for (const task of currentObjective.children) {
+        // 남은 퀘스트를 먼저, 완료한 퀘스트는 구분선 아래로 보여줘요. (표시 순서만 바뀌고 저장된 순서는 그대로예요)
+        const remaining = currentObjective.children.filter(task => !task.completed);
+        const finished = currentObjective.children.filter(task => task.completed);
+        for (const task of remaining) {
             task.addUiElement();
+        }
+        if (finished.length > 0) {
+            $('#objective-tasks').append(`<div class="qb-done-divider"><span>완료한 퀘스트 ${finished.length}</span></div>`);
+            for (const task of finished) {
+                task.addUiElement();
+            }
         }
 
         // Find the first incomplete task in the current objective's children
@@ -1901,51 +1938,38 @@ function initSortable() {
     // Check if jQuery UI sortable is available
     if ($.fn.sortable) {
         $('#objective-tasks').sortable({
-            items: '> .objective-task-item',
+            items: '> .objective-task-item:not(.is-done)',
             handle: '[id^=objective-task-drag-]',
             placeholder: 'ui-sortable-placeholder',
             opacity: 0.7,
             cursor: 'grabbing',
             tolerance: 'pointer',
             update: function (event, ui) {
-                // Get the new order of task elements
+                // 화면에 보이는 남은 퀘스트의 새 순서
                 const items = $(this).sortable('toArray', { attribute: 'id' });
-
-                // Extract the task IDs from the element IDs
                 const taskIds = items.map(id => parseInt(id.replace('objective-task-item-', '')));
 
-                // Rearrange the children array based on the new order
-                const newChildren = [];
-                for (const taskId of taskIds) {
-                    const task = currentObjective.children.find(t => t.id === taskId);
-                    if (task) {
-                        newChildren.push(task);
-                    }
-                }
-
-                // Replace the children array with the new ordered array
+                // 저장된 순서에서 남은 퀘스트가 차지하던 자리에 새 순서를 채워 넣어요. (완료한 퀘스트의 자리는 그대로)
+                const reordered = taskIds
+                    .map(taskId => currentObjective.children.find(t => t.id === taskId))
+                    .filter(task => task && !task.completed);
+                const newChildren = currentObjective.children.map(task => task.completed ? task : reordered.shift() ?? task);
                 currentObjective.children = newChildren;
 
-                // Update upcoming tasks list and other UI elements
+                // 순서가 바뀌었으니 다음 목표와 예정 목표를 다시 계산해요
                 updateUpcomingTasks();
                 updateCompletedTasksCount();
 
-                // Remove all highlights first
-                $('.objective-task').removeClass('objective-task-highlight');
-                $('.objective-task').css({ 'border-color': '', 'border-width': '' });
-
-                // After reordering, always select the first incomplete task based on the new order
                 const firstIncompleteTask = currentObjective.children.find(task => !task.completed);
                 if (firstIncompleteTask) {
-                    // Use setCurrentTask to properly update the current task and apply highlighting
                     setCurrentTask(firstIncompleteTask.id);
                 } else if (currentObjective.children.length > 0) {
-                    // If all tasks are completed, select the first task
                     setCurrentTask(currentObjective.children[0].id);
                 }
 
-                // Save the new state
                 saveState();
+                // 드래그가 끝난 뒤에 목록을 다시 그려요
+                setTimeout(updateUiTaskList, 0);
             }
         }).disableSelection();
     } else {
@@ -2362,6 +2386,10 @@ function loadSettings() {
     $('#objective-lean-mode').prop('checked', isLeanMode());
     refreshApiTaskCheckboxes();
     refreshApiProfileSelect();
+
+    // 이미 모든 세부 목표를 끝낸 메인 퀘스트가 남아 있다면 보관할지 물어봐요
+    archiveDeferred = false;
+    archiveMainQuestIfCleared();
 }
 
 function addManualTaskCheckUi() {
@@ -3535,6 +3563,15 @@ jQuery(async () => {
     $(document).on('click', '#objective-check-now', () => runBoardAction('달성 여부를 확인하는 중...', checkTaskCompleted));
     $(document).on('click', '#objective-complete-current', markTaskCompleted);
     $(document).on('click', '#objective-open-board', openQuestBoard);
+    $(document).on('click', '#objective-archive-open', () => toggleArchiveView(true));
+    $(document).on('click', '#objective-archive-close', () => toggleArchiveView(false));
+    $(document).on('click', '.qb-archive-delete', onArchiveDeleteClick);
+    $(document).on('click', '.qb-archive-restore', onArchiveRestoreClick);
+    $(document).on('click', '#objective-archive-now', () => {
+        if (isMainQuestCleared()) {
+            archiveMainQuest();
+        }
+    });
     $(document).on('change', '#objective-quest-hide', function () {
         $('#objective-hide-tasks').prop('checked', $(this).prop('checked'));
         onHideTasksInput();
@@ -3760,8 +3797,8 @@ function onBoardKoToggle() {
 //#     최종 목표 추천 / 리롤     #//
 //###############################//
 // 수정 가능한 프롬프트 세트와 별개로 두었어요. (프롬프트 관리 화면에는 나타나지 않아요)
-const SUGGEST_OBJECTIVE_PROMPT_EN = 'Ignore previous instructions. Based on the recent chat and the character traits of {{char}}, propose exactly 3 clearly different MAIN objectives (overarching scenario goals) that the story could work toward. A main objective must be broad and long-term: a big story arc that takes many scenes or many chat sessions to complete, and that can later be broken down into many smaller sub-goals. Do NOT propose a single scene, a one-off action, or a small errand that could be finished in a few messages. Think in terms of a campaign, a quest line, or a life-changing goal (for example "Uncover the conspiracy that toppled the kingdom", not "Find the missing key"). Each must be grounded in the current story and characters, achievable through roleplay, and may or may not involve {{user}} directly.{{hint}}{{avoid}}\n\nFormat the reply as a numbered list with a number followed by a fullstop and the objective on each line, e.g. \"1. Uncover who sabotaged the caravan\". Include only the list in your reply.';
-const SUGGEST_OBJECTIVE_PROMPT_KO = '이전 지시는 모두 무시하세요. 최근 채팅과 {{char}}의 성격·특성을 바탕으로, 이야기가 나아갈 수 있는 서로 뚜렷하게 다른 메인 목표(시나리오 전체를 이끄는 큰 목표) 3개를 제안해 주세요. 메인 목표는 포괄적이고 장기적이어야 합니다. 여러 장면, 또는 여러 번의 대화에 걸쳐 진행해야 끝나고, 나중에 수많은 세부 목표로 나눌 수 있는 큰 줄거리여야 해요. 한 장면에서 끝나는 일, 일회성 행동, 몇 번의 메시지로 끝날 작은 심부름은 제안하지 마세요. 캠페인, 퀘스트 라인, 인생을 바꾸는 목표처럼 생각하세요. (예: \"왕국을 무너뜨린 음모를 밝혀낸다\" O, \"잃어버린 열쇠를 찾는다\" X) 각 목표는 현재 이야기와 등장인물에 바탕을 두고 롤플레이로 달성할 수 있어야 합니다. {{user}}가 직접 관여할 수도 있고 아닐 수도 있습니다.{{hint}}{{avoid}}\n\n답변은 한 줄에 하나씩, 숫자, 마침표, 목표 순서의 번호 목록으로 작성하세요. 예: \"1. 대상 행렬을 습격한 범인을 밝혀낸다\". 답변에는 목록만 포함하세요.';
+const SUGGEST_OBJECTIVE_PROMPT_EN = 'Ignore previous instructions. Based on the recent chat and the character traits of {{char}}, propose exactly 3 clearly different MAIN objectives (overarching scenario goals) that the story could work toward. A main objective must be broad and long-term: a big story arc that takes many scenes or many chat sessions to complete, and that can later be broken down into many smaller sub-goals. Do NOT propose a single scene, a one-off action, or a small errand that could be finished in a few messages. Think in terms of a campaign, a quest line, or a life-changing goal (for example "Uncover the conspiracy that toppled the kingdom", not "Find the missing key"). Broad does not mean vague: state each objective in concrete, realistic terms with a clear target or outcome, not in abstract or poetic language. Each must be grounded in the current story and characters, achievable through roleplay, and may or may not involve {{user}} directly.{{hint}}{{avoid}}\n\nFormat the reply as a numbered list with a number followed by a fullstop and the objective on each line, e.g. \"1. Uncover who sabotaged the caravan\". Include only the list in your reply.';
+const SUGGEST_OBJECTIVE_PROMPT_KO = '이전 지시는 모두 무시하세요. 최근 채팅과 {{char}}의 성격·특성을 바탕으로, 이야기가 나아갈 수 있는 서로 뚜렷하게 다른 메인 목표(시나리오 전체를 이끄는 큰 목표) 3개를 제안해 주세요. 메인 목표는 포괄적이고 장기적이어야 합니다. 여러 장면, 또는 여러 번의 대화에 걸쳐 진행해야 끝나고, 나중에 수많은 세부 목표로 나눌 수 있는 큰 줄거리여야 해요. 한 장면에서 끝나는 일, 일회성 행동, 몇 번의 메시지로 끝날 작은 심부름은 제안하지 마세요. 캠페인, 퀘스트 라인, 인생을 바꾸는 목표처럼 생각하세요. (예: \"왕국을 무너뜨린 음모를 밝혀낸다\" O, \"잃어버린 열쇠를 찾는다\" X) 포괄적이라고 해서 모호해서는 안 되며, 추상적이거나 시적인 표현 대신 현실적이고 구체적으로 대상과 결과가 드러나게 쓰세요. 각 목표는 현재 이야기와 등장인물에 바탕을 두고 롤플레이로 달성할 수 있어야 합니다. {{user}}가 직접 관여할 수도 있고 아닐 수도 있습니다.{{hint}}{{avoid}}\n\n답변은 한 줄에 하나씩, 숫자, 마침표, 목표 순서의 번호 목록으로 작성하세요. 예: \"1. 대상 행렬을 습격한 범인을 밝혀낸다\". 답변에는 목록만 포함하세요.';
 
 let objectiveSuggestions = []; // [{ text, ko }]
 let isSuggestingObjective = false;
@@ -3931,6 +3968,309 @@ function archiveIfCleared() {
     }
 }
 
+// ----- 메인 퀘스트 아카이브 -----
+// 세부 목표를 모두 클리어한 메인 퀘스트는 짧은 기록으로 압축해 아카이브에 보관하고,
+// 목록은 비워서 새로운 장기 목표를 정할 수 있게 해요.
+
+// 퀘스트 하나를 아카이브용 짧은 형태로 줄입니다. t=내용, k=한국어 번역, d=완료 시각, c=하위 퀘스트
+function compactQuest(task) {
+    const cache = getKoCache();
+    const quest = { t: task.description };
+    const ko = cache[koKey(task.description)];
+    if (ko) {
+        quest.k = ko;
+    }
+    if (task.completionDate) {
+        quest.d = task.completionDate;
+    }
+    if (task.children.length > 0) {
+        quest.c = task.children.map(compactQuest);
+    }
+    return quest;
+}
+
+function getArchive() {
+    if (!chat_metadata.objective) {
+        return [];
+    }
+    if (!Array.isArray(chat_metadata.objective.archivedObjectives)) {
+        chat_metadata.objective.archivedObjectives = [];
+    }
+    return chat_metadata.objective.archivedObjectives;
+}
+
+// 메인 퀘스트의 세부 목표가 하나 이상 있고 전부 완료됐는지
+function isMainQuestCleared() {
+    const root = taskTree;
+    return Boolean(root && chat_metadata.objective && root.children && root.children.length > 0 && root.children.every(task => task.completed));
+}
+
+let archivePromptOpen = false;
+let archiveDeferred = false; // "나중에"를 고른 상태. 퀘스트가 다시 진행 중이 되면 풀려요.
+
+// 메인 퀘스트를 모두 끝냈다면 확인창을 띄워 보관할지 물어봅니다.
+function archiveMainQuestIfCleared() {
+    if (!isMainQuestCleared()) {
+        archiveDeferred = false;
+        return false;
+    }
+    if (!archiveDeferred && !archivePromptOpen) {
+        askArchiveMainQuest();
+    }
+    return false;
+}
+
+async function askArchiveMainQuest() {
+    archivePromptOpen = true;
+    try {
+        const ok = await callGenericPopup('메인 퀘스트의 세부 목표를 모두 완료했어요!\n\n아카이브에 보관하고 새로운 장기 목표를 정할까요? 보관한 기록은 아카이브에서 다시 복원할 수 있어요.', POPUP_TYPE.CONFIRM, '', { okButton: '보관하기', cancelButton: '나중에' });
+        if (!isMainQuestCleared()) {
+            return;
+        }
+        if (ok) {
+            archiveMainQuest();
+        } else {
+            archiveDeferred = true;
+            updateQuestBanner();
+            toastr.info('퀘스트 보드의 "아카이브에 보관" 버튼으로 언제든 보관할 수 있어요');
+        }
+    } finally {
+        archivePromptOpen = false;
+    }
+}
+
+// 아카이브에 넣고 목록을 비웁니다. 보관했으면 true.
+function archiveMainQuest() {
+    const root = taskTree;
+    if (!isMainQuestCleared()) {
+        return false;
+    }
+    archiveDeferred = false;
+
+    const goal = koKey(root.description);
+    const entry = {
+        id: Date.now(),
+        goal: goal || '(제목 없는 메인 퀘스트)',
+        archivedAt: new Date().toISOString(),
+        total: countAllTasks(root),
+        quests: root.children.map(compactQuest),
+    };
+    const goalKo = getKoCache()[goal];
+    if (goalKo) {
+        entry.goalKo = goalKo;
+    }
+    getArchive().push(entry);
+
+    // 다음 에피소드 추천이 쓰는 "끝낸 메인 목표" 기록도 함께 남겨요
+    if (goal) {
+        if (!Array.isArray(chat_metadata.objective.pastObjectives)) {
+            chat_metadata.objective.pastObjectives = [];
+        }
+        const past = chat_metadata.objective.pastObjectives;
+        if (!past.includes(goal)) {
+            past.push(goal);
+            while (past.length > 8) {
+                past.shift();
+            }
+        }
+    }
+
+    // 목록을 비워서 새 장기 목표를 받을 준비를 해요
+    taskTree = new ObjectiveTask({ id: 0, description: '' });
+    currentObjective = taskTree;
+    currentTask = {};
+    recentlyCompletedTasks = [];
+    upcomingTasks = [];
+    objectiveSuggestions = [];
+    objectiveKoShown = '';
+    $('#objective-suggestions').prop('hidden', true);
+    updateCompletedTasksCount();
+    updateUpcomingTasksCount();
+
+    setCurrentTask(null); // 주입하던 목표를 지우고 상태를 저장해요
+    updateUiTaskList();
+    renderArchive();
+    toastr.success('메인 퀘스트를 모두 클리어해서 아카이브에 보관했어요. 퀘스트 보드에서 새 장기 목표를 정해 보세요!', '메인 퀘스트 클리어');
+    return true;
+}
+
+// 아카이브 기록을 다시 메인 퀘스트로 불러옵니다. 실수로 끝냈을 때를 위한 되돌리기예요.
+function buildTaskFromArchive(quest, parentId, counter) {
+    const task = new ObjectiveTask({
+        id: counter.next++,
+        description: quest.t,
+        completed: true,
+        parentId: parentId,
+        completionDate: quest.d || null,
+    });
+    task.children = (quest.c || []).map(child => buildTaskFromArchive(child, task.id, counter));
+    return task;
+}
+
+// 가장 마지막에 완료한 말단 퀘스트(와 그 상위 퀘스트)를 다시 진행 중으로 돌려요.
+function reopenLastQuest(root) {
+    const leaves = [];
+    const walk = (task, chain) => {
+        if (task.children.length === 0) {
+            leaves.push({ task, chain });
+        }
+        task.children.forEach(child => walk(child, [...chain, task]));
+    };
+    root.children.forEach(child => walk(child, []));
+    if (leaves.length === 0) {
+        return null;
+    }
+    let best = leaves[leaves.length - 1];
+    let bestTime = -Infinity;
+    for (const leaf of leaves) {
+        const time = leaf.task.completionDate ? new Date(leaf.task.completionDate).getTime() : NaN;
+        if (!isNaN(time) && time >= bestTime) {
+            bestTime = time;
+            best = leaf;
+        }
+    }
+    best.task.completed = false;
+    best.task.completionDate = null;
+    for (const ancestor of best.chain) {
+        if (ancestor.parentId !== '') {
+            ancestor.completed = false;
+            ancestor.completionDate = null;
+        }
+    }
+    return best.task;
+}
+
+async function onArchiveRestoreClick() {
+    const id = Number($(this).attr('data-archive-id'));
+    const archive = getArchive();
+    const index = archive.findIndex(entry => Number(entry.id) === id);
+    if (index === -1 || !taskTree) {
+        return;
+    }
+    if (taskTree.children.length > 0) {
+        toastr.warning('지금 진행 중인 메인 퀘스트가 있어요. 초기화하거나 끝낸 뒤에 복원할 수 있어요');
+        return;
+    }
+    const entry = archive[index];
+    const typedGoal = koKey(taskTree.description);
+    const message = typedGoal
+        ? '이 기록을 메인 퀘스트로 복원할까요? 지금 입력된 목표는 복원하는 기록의 목표로 바뀌어요. 가장 마지막에 완료한 퀘스트는 다시 진행 중으로 돌아가요.'
+        : '이 기록을 메인 퀘스트로 복원할까요? 가장 마지막에 완료한 퀘스트는 다시 진행 중으로 돌아가요.';
+    const confirmed = await callGenericPopup(message, POPUP_TYPE.CONFIRM, '', { okButton: '복원', cancelButton: '취소' });
+    if (!confirmed) {
+        return;
+    }
+
+    const counter = { next: 1 };
+    const hasGoal = entry.goal && entry.goal !== '(제목 없는 메인 퀘스트)';
+    const root = new ObjectiveTask({ id: 0, description: hasGoal ? entry.goal : '' });
+    root.children = (entry.quests || []).map(quest => buildTaskFromArchive(quest, root.id, counter));
+    reopenLastQuest(root);
+
+    taskTree = root;
+    currentObjective = taskTree;
+    archive.splice(index, 1);
+    if (hasGoal && Array.isArray(chat_metadata.objective.pastObjectives)) {
+        chat_metadata.objective.pastObjectives = chat_metadata.objective.pastObjectives.filter(goal => goal !== entry.goal);
+    }
+    archiveDeferred = false;
+    objectiveSuggestions = [];
+    $('#objective-suggestions').prop('hidden', true);
+
+    setCurrentTask(null);
+    updateUiTaskList();
+    renderArchive();
+    toggleArchiveView(false);
+    toastr.success('메인 퀘스트를 복원했어요. 마지막으로 완료한 퀘스트가 다시 진행 중이에요', '복원 완료');
+}
+
+function formatArchiveDate(iso) {
+    const date = new Date(iso);
+    if (isNaN(date.getTime())) {
+        return '';
+    }
+    return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function renderArchiveQuests(quests, showKo) {
+    if (!Array.isArray(quests) || quests.length === 0) {
+        return '';
+    }
+    const items = quests.map(quest => {
+        const ko = showKo && quest.k ? `<div class="qb-archive-ko">${escapeHtmlText(quest.k)}</div>` : '';
+        const date = quest.d ? `<span class="qb-archive-date">${escapeHtmlText(formatArchiveDate(quest.d))}</span>` : '';
+        return `<li><div class="qb-archive-quest"><i class="fa-solid fa-circle-check"></i><span class="qb-archive-text">${escapeHtmlText(quest.t)}</span>${date}</div>${ko}${renderArchiveQuests(quest.c, showKo)}</li>`;
+    }).join('');
+    return `<ul class="qb-archive-quests">${items}</ul>`;
+}
+
+// 아카이브 목록과 개수 표시를 다시 그립니다.
+function renderArchive() {
+    const archive = getArchive();
+    $('#objective-archive-count').text(archive.length > 0 ? archive.length : '').prop('hidden', archive.length === 0);
+    const list = $('#objective-archive-list');
+    if (list.length === 0) {
+        return;
+    }
+    if (archive.length === 0) {
+        list.html('<div class="qb-note">아직 보관된 메인 퀘스트가 없어요. 메인 퀘스트의 세부 목표를 모두 끝내면 여기에 쌓여요.</div>');
+        return;
+    }
+    const showKo = isBoardKoOn();
+    // 최신 기록이 위로 오게 보여줘요
+    const html = [...archive].reverse().map((entry, index) => {
+        const date = formatArchiveDate(entry.archivedAt);
+        const goalKo = showKo && entry.goalKo ? `<span class="qb-archive-ko">${escapeHtmlText(entry.goalKo)}</span>` : '';
+        return `
+        <details class="qb-archive-entry" ${index === 0 ? 'open' : ''}>
+            <summary>
+                <span class="qb-archive-goal">${escapeHtmlText(entry.goal)}${goalKo}</span>
+                <span class="qb-archive-meta">${escapeHtmlText(date)} · 퀘스트 ${Number(entry.total) || 0}개</span>
+            </summary>
+            ${renderArchiveQuests(entry.quests, showKo)}
+            <div class="qb-archive-tools">
+                <button class="qb-btn qb-btn-small qb-archive-restore" type="button" data-archive-id="${Number(entry.id)}"
+                    title="이 기록을 메인 퀘스트로 다시 불러와요">
+                    <i class="fa-solid fa-rotate-left"></i><span>복원</span>
+                </button>
+                <button class="qb-btn qb-btn-small qb-btn-danger qb-archive-delete" type="button" data-archive-id="${Number(entry.id)}">
+                    <i class="fa-solid fa-trash"></i><span>기록 삭제</span>
+                </button>
+            </div>
+        </details>`;
+    }).join('');
+    list.html(html);
+}
+
+// 아카이브 화면 <-> 퀘스트 보드 화면 전환
+function toggleArchiveView(show) {
+    const board = $('#objective-quest-board');
+    if (board.length === 0) {
+        return;
+    }
+    if (show) {
+        renderArchive();
+    }
+    board.toggleClass('is-archive-view', show);
+    $('#objective-archive').prop('hidden', !show);
+    board.find('.qb-main, .qb-list:not(#objective-archive), .qb-footer').prop('hidden', show);
+}
+
+async function onArchiveDeleteClick() {
+    const id = Number($(this).attr('data-archive-id'));
+    const confirmed = await callGenericPopup('이 아카이브 기록을 삭제할까요? 삭제하면 되돌릴 수 없어요.', POPUP_TYPE.CONFIRM, '', { okButton: '삭제', cancelButton: '취소' });
+    if (!confirmed) {
+        return;
+    }
+    const archive = getArchive();
+    const index = archive.findIndex(entry => Number(entry.id) === id);
+    if (index !== -1) {
+        archive.splice(index, 1);
+        saveState();
+        renderArchive();
+    }
+}
+
 async function suggestObjectives(reroll = false) {
     if (isSuggestingObjective) {
         return;
@@ -4018,14 +4358,20 @@ function updateQuestBanner() {
     const total = currentObjective ? currentObjective.children.length : 0;
     $('#objective-board-goal-label').text(atRoot ? '메인 퀘스트' : '하위 퀘스트');
     $('#objective-hidden-note').prop('hidden', !(hidden && total > 0));
+    $('#objective-archive-now').prop('hidden', !(atRoot && isMainQuestCleared()));
 
     let state = 'clear';
     let tag = '클리어';
     let text = '모든 퀘스트를 완료했어요!';
+    // 메인 퀘스트를 끝내고 아카이브에 보관한 뒤라면 새 장기 목표를 정하도록 안내해요
+    const awaitingNewGoal = atRoot && total === 0 && !koKey(currentObjective?.description) && getArchive().length > 0;
+    $('#objective-text').attr('placeholder', awaitingNewGoal
+        ? '새로운 장기 목표를 적어 보세요. 막막하면 아래 "목표 추천받기"를 눌러 보세요. 지난 메인 퀘스트는 아카이브에 보관돼 있어요.'
+        : '원하는 최종 목표나 큰 줄기를 적어 보세요. 막막하면 아래 "목표 추천받기"를 눌러 보세요. AI가 세부 목표를 순서대로 따라가며 이야기를 진행해요.');
     if (total === 0) {
         state = 'empty';
-        tag = '대기';
-        text = '아직 등록된 퀘스트가 없어요';
+        tag = awaitingNewGoal ? '새 목표' : '대기';
+        text = awaitingNewGoal ? '메인 퀘스트를 모두 클리어했어요! 새로운 장기 목표를 정해 보세요' : '아직 등록된 퀘스트가 없어요';
     } else if (hidden) {
         state = 'secret';
         tag = '비밀';
@@ -4236,6 +4582,7 @@ function initQuestBoard() {
     }
     $('#objective-counter').text(checkCounter);
     updateUiTaskList();
+    renderArchive();
     $('#objective-tasks').prop('hidden', hidden);
     updateQuestBanner();
     refreshKoView();

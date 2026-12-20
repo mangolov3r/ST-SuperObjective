@@ -26,11 +26,11 @@
                 <span class="qb-switch-track"></span>
                 <span class="qb-switch-label">한국어 번역 보기</span>
             </label>
-            <label class="qb-theme-pick" title="AI가 만드는 메인 목표 추천과 세부 목표의 문장 길이를 정해요">
+            <label class="qb-theme-pick" title="AI가 만드는 메인 목표 추천과 세부 목표의 길이를 정해요. 문장 하나에 쓰는 단어 수를 제한해요">
                 <i class="fa-solid fa-text-height"></i>
                 <select id="objective-goal-length" class="qb-theme-select" aria-label="목표 문장 길이">
-                    <option value="short">짧게 (한 문장)</option>
-                    <option value="medium">중간 (세 문장 내외)</option>
+                    <option value="short">짧게 (간결하게)</option>
+                    <option value="medium">중간 (간결한 세 문장 내외)</option>
                     <option value="long">길게 (다섯 문장 내외)</option>
                 </select>
             </label>
@@ -76,6 +76,15 @@
             </button>
             <button id="objective-clear" class="qb-btn qb-btn-danger" type="button" title="세부 목표를 모두 지워요">
                 <i class="fa-solid fa-arrow-rotate-left"></i><span>초기화</span>
+            </button>
+            <button id="objective-archive-now" class="qb-btn qb-btn-primary" type="button" hidden
+                title="모든 세부 목표를 끝낸 메인 퀘스트를 아카이브에 보관하고 새 목표를 정해요">
+                <i class="fa-solid fa-box-archive"></i><span>아카이브에 보관</span>
+            </button>
+            <button id="objective-archive-open" class="qb-btn" type="button"
+                title="세부 목표를 모두 끝내 보관된 지난 메인 퀘스트를 봐요">
+                <i class="fa-solid fa-box-archive"></i><span>아카이브</span>
+                <span id="objective-archive-count" class="qb-badge" hidden></span>
             </button>
         </div>
 
@@ -135,6 +144,17 @@
 
         <div id="objective-tasks"></div>
         <div id="objective-hidden-note" class="qb-note" hidden>목표 숨기기가 켜져 있어요. 퀘스트 내용은 진행되는 이야기 속에서 알아가세요.</div>
+    </section>
+
+    <!-- 아카이브: 클리어한 메인 퀘스트 기록 -->
+    <section id="objective-archive" class="qb-panel qb-list qb-archive" hidden>
+        <div class="qb-ribbon"><span>퀘스트 아카이브</span></div>
+        <div id="objective-archive-list" class="qb-archive-list"></div>
+        <div class="qb-actions">
+            <button id="objective-archive-close" class="qb-btn" type="button">
+                <i class="fa-solid fa-arrow-left"></i><span>퀘스트 보드로 돌아가기</span>
+            </button>
+        </div>
     </section>
 
     <!-- 완료 체크 -->
