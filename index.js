@@ -576,7 +576,7 @@ function incrementTaskElapsedMessages() {
 
     // Update the duration button color if the task has now met its duration
     if (currentTask.duration > 0 && currentTask.elapsedMessages >= currentTask.duration) {
-        currentTask.durationButton.css({ 'color': '#33cc33' }); // Change to green when duration is met
+        currentTask.durationButton.removeClass('qb-dur-pending').addClass('qb-dur-done'); // Change to green when duration is met
     }
 
     // Save the state to persist the counter
@@ -868,23 +868,23 @@ class ObjectiveTask {
 
         // Handle sub-task forking style
         if (this.children.length > 0) {
-            this.branchButton.css({ 'color': '#33cc33' });
+            this.branchButton.addClass('qb-has-children');
         } else {
-            this.branchButton.css({ 'color': '' });
+            this.branchButton.removeClass('qb-has-children');
         }
 
         // Style duration button based on duration settings and progress
         if (this.duration > 0) {
             if (this.elapsedMessages >= this.duration) {
                 // Green if duration requirement met
-                this.durationButton.css({ 'color': '#33cc33' });
+                this.durationButton.removeClass('qb-dur-pending').addClass('qb-dur-done');
             } else {
                 // Yellow if duration set but not yet met
-                this.durationButton.css({ 'color': '#ffcc00' });
+                this.durationButton.removeClass('qb-dur-done').addClass('qb-dur-pending');
             }
         } else {
             // Default color if no duration set
-            this.durationButton.css({ 'color': '' });
+            this.durationButton.removeClass('qb-dur-done qb-dur-pending');
         }
 
         // Add event listeners and set properties
@@ -1071,12 +1071,12 @@ class ObjectiveTask {
             // Update the duration button style
             if (task.duration > 0) {
                 if (task.elapsedMessages >= task.duration) {
-                    task.durationButton.css({ 'color': '#33cc33' }); // Green if duration requirement met
+                    task.durationButton.removeClass('qb-dur-pending').addClass('qb-dur-done'); // Green if duration requirement met
                 } else {
-                    task.durationButton.css({ 'color': '#ffcc00' }); // Yellow if duration set but not yet met
+                    task.durationButton.removeClass('qb-dur-done').addClass('qb-dur-pending'); // Yellow if duration set but not yet met
                 }
             } else {
-                task.durationButton.css({ 'color': '' }); // Default color if no duration
+                task.durationButton.removeClass('qb-dur-done qb-dur-pending'); // Default color if no duration
             }
 
             // Save the state
@@ -1097,7 +1097,7 @@ class ObjectiveTask {
                 task.elapsedMessages = 0;
 
                 // Update the button color
-                task.durationButton.css({ 'color': '#ffcc00' });
+                task.durationButton.removeClass('qb-dur-done').addClass('qb-dur-pending');
 
                 // Update the progress display in the popup
                 const progressHtml = `
@@ -3729,18 +3729,18 @@ function updateQuestBanner() {
     renderKoView();
 }
 
-const BOARD_THEMES = ['midnight', 'parchment', 'forest', 'neon', 'sakura'];
+const BOARD_THEMES = ['cloud', 'notebook', 'pixel', 'glass', 'pop'];
 
 function applyBoardTheme() {
     const saved = extension_settings.objective?.boardTheme;
-    const theme = BOARD_THEMES.includes(saved) ? saved : 'midnight';
+    const theme = BOARD_THEMES.includes(saved) ? saved : 'cloud';
     $('#objective-quest-board').attr('data-qb-theme', theme);
     $('#objective-board-theme').val(theme);
 }
 
 function onBoardThemeInput() {
     const theme = String($('#objective-board-theme').val());
-    extension_settings.objective.boardTheme = BOARD_THEMES.includes(theme) ? theme : 'midnight';
+    extension_settings.objective.boardTheme = BOARD_THEMES.includes(theme) ? theme : 'cloud';
     saveSettingsDebounced();
     applyBoardTheme();
 }
