@@ -435,3 +435,55 @@
     font-size: 0.85em;
     opacity: 0.75;
 }
+
+/* ===== 최종 목표 추천 ===== */
+.objective-suggestions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.objective-suggestions[hidden] {
+    display: none;
+}
+
+.objective-suggestions-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.objective-suggestion-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.objective-suggestion {
+    text-align: left;
+    white-space: pre-wrap;
+    word-break: break-word;
+    cursor: pointer;
+    padding: 10px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+    background-color: rgba(60, 60, 60, 0.25);
+    color: inherit;
+    font: inherit;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.objective-suggestion:hover,
+.objective-suggestion:focus-visible {
+    background-color: rgba(76, 123, 217, 0.18);
+    border-color: #4c7bd9;
+    outline: none;
+}
+
+.objective-suggestion-loading {
+    font-size: 0.9em;
+    opacity: 0.75;
+    padding: 6px 2px;
+}

@@ -17,6 +17,20 @@
                         rows="4"
                         placeholder="원하는 최종 목표나 큰 줄기를 입력한 뒤 세부 목표를 생성하세요. AI가 세부 목표를 순서대로 따라가며 자동으로 이야기를 진행합니다."></textarea>
                     <div class="objective-card-row">
+                        <input id="objective-suggest" class="menu_button" type="button" value="최종 목표 추천받기"
+                            title="지금까지의 대화와 캐릭터를 바탕으로 최종 목표 3개를 추천해요" />
+                    </div>
+                    <div id="objective-suggestions" class="objective-suggestions" hidden>
+                        <div class="objective-suggestions-head">
+                            <small>마음에 드는 목표를 눌러 입력창에 넣으세요</small>
+                            <span class="objective-card-row">
+                                <input id="objective-suggest-reroll" class="menu_button" type="button" value="다시 추천" />
+                                <input id="objective-suggest-close" class="menu_button" type="button" value="닫기" />
+                            </span>
+                        </div>
+                        <div id="objective-suggestion-list" class="objective-suggestion-list"></div>
+                    </div>
+                    <div class="objective-card-row">
                         <input id="objective-generate" class="menu_button" type="submit" value="세부 목표 자동 생성" />
                         <input id="objective-generate-more" class="menu_button" type="submit" value="세부 목표 추가 생성" />
                         <input id="objective-clear" class="menu_button" type="submit" value="목표 초기화" />

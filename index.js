@@ -3078,6 +3078,8 @@ jQuery(async () => {
     loadSettings();
 
     eventSource.on(event_types.CHAT_CHANGED, () => {
+        objectiveSuggestions = [];
+        $('#objective-suggestions').prop('hidden', true);
         resetState();
         loadSettings();
         updateUiTaskList();
@@ -3160,6 +3162,9 @@ jQuery(async () => {
     $(document).on('click', '#objective_import', importTasks);
     $(document).on('click', '#objective_statistics', showStatistics);
     $(document).on('click', '#objective-check-now', () => { checkTaskCompleted(); });
+    $(document).on('click', '#objective-suggest', () => suggestObjectives(false));
+    $(document).on('click', '#objective-suggest-reroll', () => suggestObjectives(true));
+    $(document).on('click', '#objective-suggest-close', () => $('#objective-suggestions').prop('hidden', true));
     $(document).on('click', '#objective-view-status', showObjectiveStatus);
     $(document).on('click', '#objective-add-qr', addStatusQuickReply);
 
@@ -3183,6 +3188,93 @@ jQuery(async () => {
     // Add event listener for the prompt role dropdown
     selectElement.on('change', onPromptRoleInput);
 });
+
+//###############################//
+//#     최종 목표 추천 / 리롤     #//
+//###############################//
+// 수정 가능한 프롬프트 세트와 별개로 두었어요. (프롬프트 관리 화면에는 나타나지 않아요)
+const SUGGEST_OBJECTIVE_PROMPT_EN = 'Ignore previous instructions. Based on the recent chat and the character traits of {{char}}, propose exactly 3 clearly different final objectives (scenario goals) that the story could work toward. Each must be one or two sentences, concrete and achievable through roleplay, and may or may not involve {{user}} directly.{{hint}}{{avoid}}\n\nFormat the reply as a numbered list with a number followed by a fullstop and the objective on each line, e.g. "1. Uncover who sabotaged the caravan". Include only the list in your reply.';
+const SUGGEST_OBJECTIVE_PROMPT_KO = '이전 지시는 모두 무시하세요. 최근 채팅과 {{char}}의 성격·특성을 바탕으로, 이야기가 나아갈 수 있는 서로 뚜렷하게 다른 최종 목표(시나리오 목표) 3개를 제안해 주세요. 각 목표는 한두 문장이며, 롤플레이로 달성할 수 있게 구체적이어야 합니다. {{user}}가 직접 관여할 수도 있고 아닐 수도 있습니다.{{hint}}{{avoid}}\n\n답변은 한 줄에 하나씩, 숫자, 마침표, 목표 순서의 번호 목록으로 작성하세요. 예: "1. 대상 행렬을 습격한 범인을 밝혀낸다". 답변에는 목록만 포함하세요.';
+
+let objectiveSuggestions = [];
+let isSuggestingObjective = false;
+
+function renderObjectiveSuggestions() {
+    const list = $('#objective-suggestion-list').empty();
+    for (const text of objectiveSuggestions) {
+        const button = $('<button type="button" class="objective-suggestion"></button>').text(text);
+        button.on('click', () => applyObjectiveSuggestion(text));
+        list.append(button);
+    }
+}
+
+function applyObjectiveSuggestion(text) {
+    if (!currentObjective) {
+        return;
+    }
+    currentObjective.description = text;
+    $('#objective-text').val(text);
+    saveState();
+    $('#objective-suggestions').prop('hidden', true);
+    toastr.success('최종 목표를 입력했어요. 이제 "세부 목표 자동 생성"을 눌러 보세요');
+}
+
+// reroll=true면 직전 추천과 겹치지 않게 다시 요청합니다.
+async function suggestObjectives(reroll = false) {
+    if (isSuggestingObjective) {
+        return;
+    }
+    if (!currentObjective) {
+        toastr.warning('채팅을 먼저 열어 주세요');
+        return;
+    }
+    isSuggestingObjective = true;
+    $('#objective-suggest, #objective-suggest-reroll').prop('disabled', true);
+    $('#objective-suggestions').prop('hidden', false);
+    $('#objective-suggestion-list').html('<div class="objective-suggestion-loading">최종 목표를 생각하고 있어요...</div>');
+
+    try {
+        const useKorean = /[가-힣]/.test(objectivePrompts?.createTask ?? '');
+        const hintText = String($('#objective-text').val() ?? '').trim();
+        const hint = hintText
+            ? (useKorean ? `\n\n사용자가 적어 둔 대략적인 아이디어(참고만 하세요): "${hintText}"` : `\n\nThe user's rough idea (use only as a hint): "${hintText}"`)
+            : '';
+        const avoid = reroll && objectiveSuggestions.length > 0
+            ? (useKorean
+                ? `\n\n이전에 제안한 아래 목표와 겹치지 않는 새로운 방향으로 제안하세요:\n${objectiveSuggestions.map(x => `- ${x}`).join('\n')}`
+                : `\n\nDo not repeat these earlier suggestions; propose new directions:\n${objectiveSuggestions.map(x => `- ${x}`).join('\n')}`)
+            : '';
+
+        const template = useKorean ? SUGGEST_OBJECTIVE_PROMPT_KO : SUGGEST_OBJECTIVE_PROMPT_EN;
+        // 사용자 입력에 {{...}}가 있어도 템플릿으로 해석되지 않게 매크로 치환 뒤에 힌트를 붙입니다.
+        const prompt = substituteParams(template.replace('{{hint}}', '').replace('{{avoid}}', '')) + hint + avoid;
+        const response = await generateQuietPrompt(prompt, false, false);
+
+        const numbered = /^\s*\d+[.)]\s*/;
+        const parsed = String(response ?? '')
+            .split('\n')
+            .map(x => x.trim())
+            .filter(x => numbered.test(x))
+            .map(x => x.replace(numbered, '').replace(/^\*\*|\*\*$/g, '').trim())
+            .filter(Boolean)
+            .slice(0, 3);
+
+        if (parsed.length === 0) {
+            $('#objective-suggestion-list').empty();
+            toastr.warning('추천을 만들지 못했어요. "다시 추천"을 눌러 보세요');
+            return;
+        }
+        objectiveSuggestions = parsed;
+        renderObjectiveSuggestions();
+    } catch (e) {
+        console.warn('최종 목표 추천 실패', e);
+        $('#objective-suggestion-list').empty();
+        toastr.error('최종 목표를 추천받는 중 오류가 났어요');
+    } finally {
+        isSuggestingObjective = false;
+        $('#objective-suggest, #objective-suggest-reroll').prop('disabled', false);
+    }
+}
 
 //###############################//
 //#   목표 달성 현황 팝업 / QR    #//
