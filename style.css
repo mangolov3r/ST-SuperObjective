@@ -541,6 +541,32 @@
     --qb-mute: #9aa1ba;
     --qb-done: #6cc79a;
     --qb-danger: #d0615a;
+    --qb-glow: #2a2f4d;
+    --qb-gold-rgb: 226, 185, 94;
+    --qb-gold-hi: #efcb7a;
+    --qb-gold-mid: #c99a39;
+    --qb-gold-lo: #b58825;
+    --qb-gold-edge: #f3d98f;
+    --qb-on-gold: #2a1f08;
+    --qb-btn-a: #2d3358;
+    --qb-btn-b: #232846;
+    --qb-placeholder: #8c93b3;
+    --qb-row-hover: #2a3052;
+    --qb-field-hover: #181c2c;
+    --qb-switch-on: #3b2f12;
+    --qb-done-rgb: 108, 199, 154;
+    --qb-done-line: #2f6b50;
+    --qb-done-text: #c9e4d5;
+    --qb-done-badge: #9be3bf;
+    --qb-done-badge-line: #4fae80;
+    --qb-done-lo: #368a62;
+    --qb-danger-text: #ffb4ae;
+    --qb-danger-icon: #e08a84;
+    --qb-danger-bg-a: #352429;
+    --qb-danger-bg-b: #2a1b20;
+    --qb-danger-line: #6a3a3a;
+    --qb-tint-rgb: 255, 255, 255;
+    --qb-sub: #cfd4ea;
 
     position: relative;
     display: flex;
@@ -549,9 +575,9 @@
     padding: 22px 18px 18px;
     color: var(--qb-parch);
     text-align: left;
-    font-size: 0.95rem;
+    font-size: calc(0.95rem - 2pt);
     line-height: 1.5;
-    background: radial-gradient(120% 80% at 50% -10%, #2a2f4d 0%, var(--qb-night) 62%);
+    background: radial-gradient(120% 80% at 50% -10%, var(--qb-glow) 0%, var(--qb-night) 62%);
     border-radius: 22px;
     box-shadow:
         inset 0 0 0 1px rgba(0, 0, 0, 0.6),
@@ -585,7 +611,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 1.4rem;
+    font-size: calc(1.4rem - 2pt);
     font-weight: 800;
     letter-spacing: 0.04em;
 }
@@ -610,10 +636,10 @@
     align-self: flex-start;
     margin: -34px 0 0 -4px;
     padding: 4px 22px 4px 14px;
-    color: #2a1f08;
+    color: var(--qb-on-gold);
     font-weight: 800;
-    font-size: 0.85rem;
-    background: linear-gradient(180deg, #efcb7a, #b98f34);
+    font-size: calc(0.85rem - 2pt);
+    background: linear-gradient(180deg, var(--qb-gold-hi), var(--qb-gold-lo));
     clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%);
 }
 
@@ -627,19 +653,19 @@
     color: var(--qb-parch);
     font: inherit;
     line-height: 1.55;
-    background: #0f1119;
+    background: var(--qb-field);
     border: 1px solid var(--qb-line);
     border-radius: 14px;
 }
 
 .qb-textarea::placeholder {
-    color: #6d7391;
+    color: var(--qb-placeholder);
 }
 
 .qb-textarea:focus {
     outline: none;
     border-color: var(--qb-gold);
-    box-shadow: 0 0 0 3px rgba(226, 185, 94, 0.2);
+    box-shadow: 0 0 0 3px rgba(var(--qb-gold-rgb), 0.2);
 }
 
 /* 버튼 */
@@ -662,7 +688,7 @@
     font: inherit;
     font-weight: 600;
     cursor: pointer;
-    background: linear-gradient(180deg, #2d3358, #232846);
+    background: linear-gradient(180deg, var(--qb-btn-a), var(--qb-btn-b));
     border: 1px solid var(--qb-line);
     border-radius: 12px;
     transition: border-color 0.15s, filter 0.15s, transform 0.1s;
@@ -688,15 +714,15 @@
 }
 
 .qb-btn-primary {
-    color: #2a1f08;
-    background: linear-gradient(180deg, #efcb7a, #c99a39);
-    border-color: #f3d98f;
+    color: var(--qb-on-gold);
+    background: linear-gradient(180deg, var(--qb-gold-hi), var(--qb-gold-mid));
+    border-color: var(--qb-gold-edge);
 }
 
 .qb-btn-danger {
-    color: #f0a29c;
-    background: linear-gradient(180deg, #352429, #2a1b20);
-    border-color: #6a3a3a;
+    color: var(--qb-danger-text);
+    background: linear-gradient(180deg, var(--qb-danger-bg-a), var(--qb-danger-bg-b));
+    border-color: var(--qb-danger-line);
 }
 
 .qb-btn-danger:hover:not(:disabled) {
@@ -716,7 +742,7 @@
     align-items: center;
     gap: 8px;
     color: var(--qb-mute);
-    font-size: 0.9rem;
+    font-size: calc(0.9rem - 2pt);
     cursor: pointer;
 }
 
@@ -731,7 +757,7 @@
     position: relative;
     width: 38px;
     height: 22px;
-    background: #0f1119;
+    background: var(--qb-field);
     border: 1px solid var(--qb-line);
     border-radius: 999px;
     transition: background-color 0.2s, border-color 0.2s;
@@ -750,7 +776,7 @@
 }
 
 .qb-switch input:checked + .qb-switch-track {
-    background: #3b2f12;
+    background: var(--qb-switch-on);
     border-color: var(--qb-gold);
 }
 
@@ -770,7 +796,7 @@
     flex-direction: column;
     gap: 10px;
     padding: 12px;
-    background: rgba(226, 185, 94, 0.06);
+    background: rgba(var(--qb-gold-rgb), 0.06);
     border: 1px dashed var(--qb-gold-deep);
     border-radius: 16px;
 }
@@ -791,7 +817,7 @@
 .objective-board .objective-suggestion {
     padding: 11px 14px 11px 34px;
     color: var(--qb-parch);
-    background: #0f1119;
+    background: var(--qb-field);
     border: 1px solid var(--qb-line);
     border-radius: 14px;
     position: relative;
@@ -808,7 +834,7 @@
 
 .objective-board .objective-suggestion:hover,
 .objective-board .objective-suggestion:focus-visible {
-    background: #181c2c;
+    background: var(--qb-field-hover);
     border-color: var(--qb-gold);
 }
 
@@ -831,14 +857,14 @@
     display: flex;
     justify-content: space-between;
     color: var(--qb-mute);
-    font-size: 0.88rem;
+    font-size: calc(0.88rem - 2pt);
 }
 
 .qb-xp {
     position: relative;
     height: 16px;
     overflow: hidden;
-    background: #0d0f17;
+    background: var(--qb-field);
     border: 1px solid var(--qb-line);
     border-radius: 999px;
 }
@@ -846,7 +872,7 @@
 .qb-xp-fill {
     width: 0;
     height: 100%;
-    background: linear-gradient(180deg, #f3d589, #d4a63f 55%, #b58825);
+    background: linear-gradient(180deg, var(--qb-gold-hi), var(--qb-gold-mid) 55%, var(--qb-gold-lo));
     transition: width 0.5s ease;
 }
 
@@ -859,7 +885,7 @@
 }
 
 .qb-xpblock.is-complete .qb-xp-fill {
-    background: linear-gradient(180deg, #9be3bf, #4fae80 55%, #368a62);
+    background: linear-gradient(180deg, var(--qb-done-badge), var(--qb-done-badge-line) 55%, var(--qb-done-lo));
 }
 
 /* 진행 중인 퀘스트 배너 */
@@ -868,7 +894,7 @@
     align-items: center;
     gap: 12px;
     padding: 12px 14px;
-    background: linear-gradient(90deg, rgba(226, 185, 94, 0.18), rgba(226, 185, 94, 0.04));
+    background: linear-gradient(90deg, rgba(var(--qb-gold-rgb), 0.18), rgba(var(--qb-gold-rgb), 0.04));
     border: 1px solid var(--qb-gold-deep);
     border-radius: 14px;
     box-shadow: inset 3px 0 0 var(--qb-gold);
@@ -877,8 +903,8 @@
 .qb-current-tag {
     flex: none;
     padding: 2px 10px;
-    color: #2a1f08;
-    font-size: 0.75rem;
+    color: var(--qb-on-gold);
+    font-size: calc(0.75rem - 2pt);
     font-weight: 800;
     background: var(--qb-gold);
     border-radius: 999px;
@@ -886,14 +912,14 @@
 
 .qb-current-text {
     min-width: 0;
-    font-size: 1.02rem;
+    font-size: calc(1.02rem - 2pt);
     font-weight: 700;
     word-break: break-word;
 }
 
 .qb-current[data-state='clear'] {
-    background: linear-gradient(90deg, rgba(108, 199, 154, 0.16), rgba(108, 199, 154, 0.03));
-    border-color: #2f6b50;
+    background: linear-gradient(90deg, rgba(var(--qb-done-rgb), 0.16), rgba(var(--qb-done-rgb), 0.03));
+    border-color: var(--qb-done-line);
     box-shadow: inset 3px 0 0 var(--qb-done);
 }
 
@@ -903,7 +929,7 @@
 
 .qb-current[data-state='empty'],
 .qb-current[data-state='secret'] {
-    background: rgba(255, 255, 255, 0.03);
+    background: rgba(var(--qb-tint-rgb), 0.03);
     border-color: var(--qb-line);
     box-shadow: inset 3px 0 0 var(--qb-line);
 }
@@ -930,7 +956,7 @@
 
 .qb-note {
     color: var(--qb-mute);
-    font-size: 0.88rem;
+    font-size: calc(0.88rem - 2pt);
     text-align: center;
 }
 
@@ -949,7 +975,7 @@
 }
 
 .objective-board .objective-task-item:hover {
-    background: #2a3052;
+    background: var(--qb-row-hover);
 }
 
 .objective-board .objective-task-item > .checkbox_label {
@@ -968,12 +994,12 @@
     border-radius: 6px;
     box-shadow: none;
     outline: none;
-    font-size: 1rem;
+    font-size: calc(1rem - 2pt);
     word-break: break-word;
 }
 
 .objective-board .objective-task:focus {
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(var(--qb-tint-rgb), 0.06);
 }
 
 /* 현재 퀘스트 강조는 행 전체에 적용 */
@@ -985,21 +1011,21 @@
 }
 
 .objective-board .objective-task-item:has(.objective-task-highlight) {
-    background: linear-gradient(90deg, rgba(226, 185, 94, 0.18), var(--qb-panel-2) 70%);
+    background: linear-gradient(90deg, rgba(var(--qb-gold-rgb), 0.18), var(--qb-panel-2) 70%);
     border-color: var(--qb-gold);
     box-shadow: 0 0 0 1px var(--qb-gold-deep), 0 0 18px -6px var(--qb-gold);
 }
 
 /* 완료된 퀘스트 */
 .objective-board .objective-task-item.is-done {
-    background: linear-gradient(90deg, rgba(108, 199, 154, 0.1), var(--qb-panel-2) 55%);
-    border-color: #2f6b50;
+    background: linear-gradient(90deg, rgba(var(--qb-done-rgb), 0.1), var(--qb-panel-2) 55%);
+    border-color: var(--qb-done-line);
 }
 
 .objective-board .objective-task-item.is-done .objective-task {
-    color: #b9d9c8;
+    color: var(--qb-done-text);
     text-decoration: line-through;
-    text-decoration-color: rgba(108, 199, 154, 0.6);
+    text-decoration-color: rgba(var(--qb-done-rgb), 0.6);
 }
 
 
@@ -1012,7 +1038,7 @@
     height: 24px;
     margin: 0;
     cursor: pointer;
-    background: #0f1119 center / 16px no-repeat;
+    background: var(--qb-field) center / 16px no-repeat;
     border: 2px solid var(--qb-gold-deep);
     border-radius: 7px;
     transition: background-color 0.15s, border-color 0.15s;
@@ -1042,12 +1068,12 @@
 }
 
 .objective-board [id^='objective-task-delete-'] {
-    color: #c9625b;
+    color: var(--qb-danger-icon);
 }
 
 .objective-board .ui-sortable-placeholder {
     height: 48px;
-    background: rgba(226, 185, 94, 0.06);
+    background: rgba(var(--qb-gold-rgb), 0.06);
     border: 1px dashed var(--qb-gold-deep);
     border-radius: 14px;
 }
@@ -1067,7 +1093,7 @@
 
 .objective-board #objective-task-add-first:hover {
     border-color: var(--qb-gold);
-    background: rgba(226, 185, 94, 0.08);
+    background: rgba(var(--qb-gold-rgb), 0.08);
 }
 
 /* 하단 완료 체크 영역 */
@@ -1095,7 +1121,7 @@
     padding: 0 0.6em;
     color: var(--qb-gold);
     font-weight: 800;
-    background: #0f1119;
+    background: var(--qb-field);
     border: 1px solid var(--qb-gold-deep);
     border-radius: 999px;
 }
@@ -1130,7 +1156,7 @@
     }
 
     .qb-title {
-        font-size: 1.2rem;
+        font-size: calc(1.2rem - 2pt);
     }
 
     .objective-board .qb-actions > .qb-btn {
@@ -1176,7 +1202,7 @@
 
 .objective-board .qb-ribbon,
 .objective-board .qb-ribbon span {
-    color: #2a1f08;
+    color: var(--qb-on-gold);
 }
 
 .objective-board .qb-switch,
@@ -1197,8 +1223,8 @@
 }
 
 .objective-board .qb-textarea::placeholder {
-    color: #8c93b3;
-    -webkit-text-fill-color: #8c93b3;
+    color: var(--qb-placeholder);
+    -webkit-text-fill-color: var(--qb-placeholder);
 }
 
 .objective-board .qb-btn {
@@ -1206,15 +1232,15 @@
 }
 
 .objective-board .qb-btn-primary {
-    color: #2a1f08;
+    color: var(--qb-on-gold);
 }
 
 .objective-board .qb-btn-danger {
-    color: #ffb4ae;
+    color: var(--qb-danger-text);
 }
 
 .objective-board .qb-current-tag {
-    color: #2a1f08;
+    color: var(--qb-on-gold);
 }
 
 .qb-header-tools {
@@ -1276,11 +1302,11 @@
     grid-row: 2;
     margin: 0 0 0 34px;
     padding: 6px 10px;
-    color: #cfd4ea;
+    color: var(--qb-sub);
     font-size: 0.9em;
     line-height: 1.5;
     overflow-wrap: anywhere;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(var(--qb-tint-rgb), 0.05);
     border-left: 3px solid var(--qb-gold-deep);
     border-radius: 8px;
 }
@@ -1303,21 +1329,21 @@
     flex: none;
     width: 26px;
     height: 26px;
-    font-size: 0.75rem;
+    font-size: calc(0.75rem - 2pt);
     line-height: 1;
     color: var(--qb-mute);
     opacity: 1;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(var(--qb-tint-rgb), 0.06);
     border-radius: 7px;
 }
 
 .objective-board .qb-task-tools .objective-task-button:hover {
     color: var(--qb-gold);
-    background: rgba(226, 185, 94, 0.14);
+    background: rgba(var(--qb-gold-rgb), 0.14);
 }
 
 .objective-board .qb-task-tools [id^='objective-task-delete-'] {
-    color: #e08a84;
+    color: var(--qb-danger-icon);
 }
 
 .objective-board .qb-task-tools [id^='objective-task-drag-'] {
@@ -1331,16 +1357,16 @@
     grid-row: 3;
     justify-self: end;
     padding: 1px 8px;
-    color: #9be3bf;
-    font-size: 0.72rem;
+    color: var(--qb-done-badge);
+    font-size: calc(0.72rem - 2pt);
     font-weight: 800;
-    border: 1px solid #4fae80;
+    border: 1px solid var(--qb-done-badge-line);
     border-radius: 999px;
     pointer-events: none;
 }
 
 .objective-board .objective-task-item.is-done .objective-task {
-    color: #c9e4d5;
+    color: var(--qb-done-text);
 }
 
 /* 현재(진행 중) 퀘스트 배너 */
@@ -1352,8 +1378,8 @@
 }
 
 .objective-board .qb-current-ko {
-    color: #cfd4ea;
-    font-size: 0.88rem;
+    color: var(--qb-sub);
+    font-size: calc(0.88rem - 2pt);
     font-weight: 500;
     overflow-wrap: anywhere;
 }
@@ -1364,7 +1390,7 @@
     align-items: flex-start;
     gap: 10px;
     padding: 8px 12px;
-    background: rgba(255, 255, 255, 0.05);
+    background: rgba(var(--qb-tint-rgb), 0.05);
     border-left: 3px solid var(--qb-gold-deep);
     border-radius: 10px;
 }
@@ -1372,15 +1398,15 @@
 .objective-board .qb-ko-tag {
     flex: none;
     padding: 1px 8px;
-    color: #2a1f08;
-    font-size: 0.72rem;
+    color: var(--qb-on-gold);
+    font-size: calc(0.72rem - 2pt);
     font-weight: 800;
     background: var(--qb-gold);
     border-radius: 999px;
 }
 
 .objective-board .qb-ko-text {
-    color: #e3e7f7;
+    color: var(--qb-sub);
     line-height: 1.55;
     overflow-wrap: anywhere;
 }
@@ -1388,7 +1414,7 @@
 .objective-board .qb-preview-note {
     padding: 8px 12px;
     color: var(--qb-text);
-    background: rgba(226, 185, 94, 0.1);
+    background: rgba(var(--qb-gold-rgb), 0.1);
     border: 1px dashed var(--qb-gold-deep);
     border-radius: 12px;
 }
@@ -1406,4 +1432,202 @@
     .qb-header-tools {
         justify-content: flex-start;
     }
+}
+
+
+/* =========================================================
+   팝업 테마 5종 (기본 밤하늘 + 아래 4종)
+   ========================================================= */
+.objective-board[data-qb-theme="parchment"] {
+    --qb-night: #efe3c6;
+    --qb-panel: #f8f0dc;
+    --qb-panel-2: #fffaf0;
+    --qb-line: #cdb98c;
+    --qb-gold: #8a5a12;
+    --qb-gold-deep: #b08a3e;
+    --qb-gold-rgb: 138, 90, 18;
+    --qb-gold-hi: #d9a640;
+    --qb-gold-mid: #b9832a;
+    --qb-gold-lo: #946519;
+    --qb-gold-edge: #e6bd62;
+    --qb-on-gold: #fffaf0;
+    --qb-parch: #2f2414;
+    --qb-text: #2f2414;
+    --qb-mute: #6a5a3c;
+    --qb-field: #fffdf6;
+    --qb-glow: #fbf4e2;
+    --qb-btn-a: #f1e4c2;
+    --qb-btn-b: #e6d5a8;
+    --qb-placeholder: #8a7a58;
+    --qb-row-hover: #f3e8cb;
+    --qb-field-hover: #fff3d8;
+    --qb-switch-on: #e8cf8f;
+    --qb-done: #3f8a62;
+    --qb-done-rgb: 63, 138, 98;
+    --qb-done-line: #7fb897;
+    --qb-done-text: #3d6b52;
+    --qb-done-badge: #2f7a54;
+    --qb-done-badge-line: #5aa07b;
+    --qb-done-lo: #2f7a54;
+    --qb-danger: #b3453f;
+    --qb-danger-text: #8f2f2a;
+    --qb-danger-icon: #b3453f;
+    --qb-danger-bg-a: #f6dcd6;
+    --qb-danger-bg-b: #efcbc3;
+    --qb-danger-line: #cf8d85;
+    --qb-tint-rgb: 0, 0, 0;
+    --qb-sub: #4a3b22;
+}
+
+.objective-board[data-qb-theme="forest"] {
+    --qb-night: #0e1a14;
+    --qb-panel: #14251c;
+    --qb-panel-2: #1b3226;
+    --qb-line: #35563f;
+    --qb-gold: #a8dc7a;
+    --qb-gold-deep: #5f8f3f;
+    --qb-gold-rgb: 168, 220, 122;
+    --qb-gold-hi: #c4eb9c;
+    --qb-gold-mid: #8fc65e;
+    --qb-gold-lo: #5f9a38;
+    --qb-gold-edge: #d6f3b4;
+    --qb-on-gold: #10230f;
+    --qb-parch: #e9f3e0;
+    --qb-text: #e9f3e0;
+    --qb-mute: #a9c2a0;
+    --qb-field: #0b140f;
+    --qb-glow: #234a30;
+    --qb-btn-a: #24402f;
+    --qb-btn-b: #1b3326;
+    --qb-placeholder: #8aa585;
+    --qb-row-hover: #234233;
+    --qb-field-hover: #14261c;
+    --qb-switch-on: #274a1f;
+    --qb-done: #62cfae;
+    --qb-done-rgb: 98, 207, 174;
+    --qb-done-line: #2e7a68;
+    --qb-done-text: #bfe8dc;
+    --qb-done-badge: #8fe3cb;
+    --qb-done-badge-line: #3fa98c;
+    --qb-done-lo: #2d8a72;
+    --qb-danger: #d0615a;
+    --qb-danger-text: #ffb4ae;
+    --qb-danger-icon: #e08a84;
+    --qb-danger-bg-a: #3a2424;
+    --qb-danger-bg-b: #2d1c1c;
+    --qb-danger-line: #7a3f3b;
+    --qb-tint-rgb: 255, 255, 255;
+    --qb-sub: #cfe3c6;
+}
+
+.objective-board[data-qb-theme="neon"] {
+    --qb-night: #0a0614;
+    --qb-panel: #140d26;
+    --qb-panel-2: #1d1238;
+    --qb-line: #4a2f8a;
+    --qb-gold: #ff5ce1;
+    --qb-gold-deep: #a1288f;
+    --qb-gold-rgb: 255, 92, 225;
+    --qb-gold-hi: #ff8aeb;
+    --qb-gold-mid: #ff4fd8;
+    --qb-gold-lo: #b82fa3;
+    --qb-gold-edge: #ffb3f2;
+    --qb-on-gold: #1a0620;
+    --qb-parch: #f3ecff;
+    --qb-text: #f3ecff;
+    --qb-mute: #b9a9e6;
+    --qb-field: #080411;
+    --qb-glow: #2d1260;
+    --qb-btn-a: #2a1a55;
+    --qb-btn-b: #1f1340;
+    --qb-placeholder: #9a8bcb;
+    --qb-row-hover: #2b1b55;
+    --qb-field-hover: #1b0f36;
+    --qb-switch-on: #3d1450;
+    --qb-done: #3ef0e0;
+    --qb-done-rgb: 62, 240, 224;
+    --qb-done-line: #1f8f89;
+    --qb-done-text: #b8fbf5;
+    --qb-done-badge: #7ffaf0;
+    --qb-done-badge-line: #2fc9bf;
+    --qb-done-lo: #1fa59c;
+    --qb-danger: #ff5a73;
+    --qb-danger-text: #ffb3c0;
+    --qb-danger-icon: #ff7a8f;
+    --qb-danger-bg-a: #3a1325;
+    --qb-danger-bg-b: #2b0e1c;
+    --qb-danger-line: #8a2f4a;
+    --qb-tint-rgb: 255, 255, 255;
+    --qb-sub: #d7c9ff;
+}
+
+.objective-board[data-qb-theme="sakura"] {
+    --qb-night: #fbe4ec;
+    --qb-panel: #fff2f6;
+    --qb-panel-2: #ffffff;
+    --qb-line: #eab3c6;
+    --qb-gold: #b0305f;
+    --qb-gold-deep: #d77a9d;
+    --qb-gold-rgb: 176, 48, 95;
+    --qb-gold-hi: #f08fb0;
+    --qb-gold-mid: #d9567f;
+    --qb-gold-lo: #b0305f;
+    --qb-gold-edge: #f7b3c8;
+    --qb-on-gold: #fff6f9;
+    --qb-parch: #3b1d2a;
+    --qb-text: #3b1d2a;
+    --qb-mute: #7a4a5e;
+    --qb-field: #fffafc;
+    --qb-glow: #fff6f9;
+    --qb-btn-a: #ffe3ec;
+    --qb-btn-b: #fbd0de;
+    --qb-placeholder: #a1738a;
+    --qb-row-hover: #ffe9f0;
+    --qb-field-hover: #ffeef3;
+    --qb-switch-on: #f7c1d3;
+    --qb-done: #2f8a73;
+    --qb-done-rgb: 47, 138, 115;
+    --qb-done-line: #7cbfae;
+    --qb-done-text: #28685a;
+    --qb-done-badge: #23765f;
+    --qb-done-badge-line: #5bb39c;
+    --qb-done-lo: #23765f;
+    --qb-danger: #c0392b;
+    --qb-danger-text: #9c2a20;
+    --qb-danger-icon: #c0392b;
+    --qb-danger-bg-a: #fde0dc;
+    --qb-danger-bg-b: #f8cdc7;
+    --qb-danger-line: #dc968f;
+    --qb-tint-rgb: 0, 0, 0;
+    --qb-sub: #5a3243;
+}
+
+/* 테마 선택기 */
+.qb-theme-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--qb-mute);
+}
+
+.objective-board .qb-theme-select {
+    min-height: 30px;
+    margin: 0;
+    padding: 2px 8px;
+    color: var(--qb-text);
+    font: inherit;
+    background: var(--qb-field);
+    border: 1px solid var(--qb-line);
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.objective-board .qb-theme-select option {
+    color: var(--qb-text);
+    background: var(--qb-panel);
+}
+
+.objective-board .qb-theme-select:focus-visible {
+    outline: 2px solid var(--qb-gold);
+    outline-offset: 2px;
 }

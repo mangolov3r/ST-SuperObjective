@@ -3360,6 +3360,7 @@ jQuery(async () => {
     $(document).on('click', '#objective-suggest-close', () => $('#objective-suggestions').prop('hidden', true));
     $(document).on('change', '#objective-suggest-translate', onSuggestTranslateInput);
     $(document).on('change', '#objective-view-ko', onBoardKoToggle);
+    $(document).on('change', '#objective-board-theme', onBoardThemeInput);
     $(document).on('focusout', '.objective-board .objective-task', () => refreshKoView());
     $(document).on('focusout', '#objective-text', () => refreshKoView());
     $(document).on('change', '#objective-api-profile', onApiProfileInput);
@@ -3728,8 +3729,25 @@ function updateQuestBanner() {
     renderKoView();
 }
 
+const BOARD_THEMES = ['midnight', 'parchment', 'forest', 'neon', 'sakura'];
+
+function applyBoardTheme() {
+    const saved = extension_settings.objective?.boardTheme;
+    const theme = BOARD_THEMES.includes(saved) ? saved : 'midnight';
+    $('#objective-quest-board').attr('data-qb-theme', theme);
+    $('#objective-board-theme').val(theme);
+}
+
+function onBoardThemeInput() {
+    const theme = String($('#objective-board-theme').val());
+    extension_settings.objective.boardTheme = BOARD_THEMES.includes(theme) ? theme : 'midnight';
+    saveSettingsDebounced();
+    applyBoardTheme();
+}
+
 // 보드가 열릴 때 현재 상태를 화면에 채웁니다.
 function initQuestBoard() {
+    applyBoardTheme();
     const hidden = Boolean(chat_metadata.objective?.hideTasks);
     const preview = !taskTree || !currentObjective;
     $('#objective-quest-hide').prop('checked', hidden);
