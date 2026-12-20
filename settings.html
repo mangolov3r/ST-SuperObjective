@@ -19,6 +19,8 @@
                     <div class="objective-card-row">
                         <input id="objective-suggest" class="menu_button" type="button" value="최종 목표 추천받기"
                             title="지금까지의 대화와 캐릭터를 바탕으로 최종 목표 3개를 추천해요" />
+                        <label class="checkbox_label" title="영어로 나온 추천 아래에 한국어 번역을 함께 보여줘요 (AI 호출 1회 추가)"><input
+                                id="objective-suggest-translate" type="checkbox">한국어 번역 함께 보기</label>
                     </div>
                     <div id="objective-suggestions" class="objective-suggestions" hidden>
                         <div class="objective-suggestions-head">
@@ -28,6 +30,7 @@
                                 <input id="objective-suggest-close" class="menu_button" type="button" value="닫기" />
                             </span>
                         </div>
+                        <div id="objective-suggestion-translating" class="objective-suggestion-loading" hidden>한국어로 번역하고 있어요...</div>
                         <div id="objective-suggestion-list" class="objective-suggestion-list"></div>
                     </div>
                     <div class="objective-card-row">
@@ -63,6 +66,36 @@
                         <input id="objective-add-qr" class="menu_button" type="button" value="QR 버튼 추가"
                             title="Quick Reply에 '목표 현황' 버튼을 만듭니다" />
                     </div>
+                </section>
+
+                <!-- 카드: 확장 전용 API -->
+                <section class="objective-card">
+                    <h4 class="objective-card-title">이 확장이 쓸 API</h4>
+                    <div class="objective-card-row">
+                        <select id="objective-api-profile" class="text_pole objective-api-select">
+                            <option value="">현재 연결된 API (기본)</option>
+                        </select>
+                        <input id="objective-api-refresh" class="menu_button" type="button" value="목록 새로고침" />
+                    </div>
+                    <div class="objective_block objective_block_control">
+                        <label for="objective-api-context">별도 API에 보낼 최근 메시지 수</label>
+                        <input id="objective-api-context" class="text_pole widthUnset" type="number" min="1" max="50"
+                            value="10" />
+                    </div>
+                    <div class="objective-api-tasks">
+                        <small>별도 API로 처리할 작업</small>
+                        <label class="checkbox_label"><input id="objective-api-task-check" class="objective-api-task"
+                                type="checkbox">완료 체크</label>
+                        <label class="checkbox_label"><input id="objective-api-task-translate" class="objective-api-task"
+                                type="checkbox">추천 번역</label>
+                        <label class="checkbox_label"><input id="objective-api-task-suggest" class="objective-api-task"
+                                type="checkbox">최종 목표 추천</label>
+                        <label class="checkbox_label"><input id="objective-api-task-generate" class="objective-api-task"
+                                type="checkbox">세부 목표 생성</label>
+                    </div>
+                    <small>체크하지 않은 작업은 메인 API(지금 연결된 API)가 맡아요. 채팅 응답과 목표 주입도 항상 메인 API예요.
+                        연결 프로필(Connection Profiles) 확장에 저장된 프로필이 목록에 나와요.</small>
+                    <small id="objective-api-note"></small>
                 </section>
 
                 <!-- 카드 4: 주입·확인 설정 -->

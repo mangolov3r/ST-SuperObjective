@@ -487,3 +487,42 @@
     opacity: 0.75;
     padding: 6px 2px;
 }
+
+.objective-suggestion-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.objective-suggestion-ko-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 6px;
+}
+
+.objective-suggestion-ko {
+    font-size: 0.9em;
+    opacity: 0.8;
+    word-break: break-word;
+    flex: 1;
+}
+
+.objective-suggestion-ko-row .menu_button {
+    flex: none;
+    font-size: 0.85em;
+}
+
+.objective-api-select {
+    flex: 1;
+    min-width: 0;
+    border-radius: 12px;
+}
+
+.objective-api-tasks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+}

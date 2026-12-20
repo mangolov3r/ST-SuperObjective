@@ -82,6 +82,151 @@ function getPromptText(key) {
 let objectivePrompts = { ...defaultPrompts };
 
 //###############################//
+//#      확장 전용 API 선택       #//
+//###############################//
+// 완료 체크 · 번역 같은 간단한 작업(과 원하는 작업)에 쓸 API(연결 프로필)를 따로 고를 수 있어요.
+// 비워 두면 지금 연결된 메인 API를 그대로 써요. (채팅 응답과 목표 주입은 항상 메인 API)
+const API_MAX_TOKENS = 2048;
+
+// 별도 API를 쓸 작업. 기본은 간단한 작업(완료 체크, 번역)만 켜져 있어요.
+const API_TASK_DEFAULTS = { check: true, translate: true, suggest: false, generate: false };
+
+function isApiTaskEnabled(task) {
+    const saved = extension_settings.objective?.apiTasks ?? {};
+    return Boolean(task in saved ? saved[task] : API_TASK_DEFAULTS[task]);
+}
+
+function onApiTaskInput() {
+    const tasks = { ...API_TASK_DEFAULTS, ...(extension_settings.objective.apiTasks ?? {}) };
+    for (const key of Object.keys(API_TASK_DEFAULTS)) {
+        tasks[key] = $(`#objective-api-task-${key}`).prop('checked');
+    }
+    extension_settings.objective.apiTasks = tasks;
+    saveSettingsDebounced();
+}
+
+function refreshApiTaskCheckboxes() {
+    for (const key of Object.keys(API_TASK_DEFAULTS)) {
+        $(`#objective-api-task-${key}`).prop('checked', isApiTaskEnabled(key));
+    }
+}
+
+async function loadConnectionManagerService() {
+    try {
+        const shared = await import('../../shared.js');
+        return shared.ConnectionManagerRequestService ?? null;
+    } catch (e) {
+        console.debug('Connection Profiles(연결 프로필) 모듈을 불러오지 못했어요', e);
+        return null;
+    }
+}
+
+async function getApiProfiles() {
+    const service = await loadConnectionManagerService();
+    if (!service) {
+        return null;
+    }
+    try {
+        if (typeof service.getSupportedProfiles === 'function') {
+            return service.getSupportedProfiles();
+        }
+    } catch (e) {
+        console.debug('getSupportedProfiles 실패', e);
+    }
+    return extension_settings.connectionManager?.profiles ?? [];
+}
+
+// 선택 목록을 현재 프로필 목록으로 채웁니다. 팝아웃으로 복제된 목록에도 모두 적용돼요.
+async function refreshApiProfileSelect() {
+    const select = $('#objective-api-profile');
+    if (select.length === 0) {
+        return;
+    }
+    const profiles = await getApiProfiles();
+    const saved = extension_settings.objective?.apiProfileId || '';
+
+    select.empty().append($('<option value=""></option>').text('현재 연결된 API (기본)'));
+
+    if (profiles === null) {
+        select.prop('disabled', true);
+        $('#objective-api-note').text('연결 프로필(Connection Profiles) 확장을 켜면 API를 고를 수 있어요.');
+        return;
+    }
+
+    for (const profile of profiles) {
+        select.append($('<option></option>').val(profile.id).text(profile.name || profile.id));
+    }
+    select.prop('disabled', false);
+
+    if (saved && !profiles.some(profile => profile.id === saved)) {
+        extension_settings.objective.apiProfileId = '';
+        saveSettingsDebounced();
+        toastr.warning('선택했던 API 프로필을 찾지 못해서 기본 API로 되돌렸어요');
+        select.val('');
+    } else {
+        select.val(saved);
+    }
+    $('#objective-api-note').text(profiles.length === 0
+        ? '저장된 연결 프로필이 없어요. 연결 프로필 확장에서 먼저 만들어 주세요.'
+        : '');
+}
+
+function onApiProfileInput() {
+    extension_settings.objective.apiProfileId = String($('#objective-api-profile').val() ?? '');
+    saveSettingsDebounced();
+    const name = $('#objective-api-profile option:selected').text();
+    toastr.success(extension_settings.objective.apiProfileId ? `선택한 작업은 "${name}" API로 처리해요` : '모든 작업을 현재 연결된 API로 처리해요');
+}
+
+function onApiContextInput() {
+    const value = Math.min(50, Math.max(1, Number($('#objective-api-context').val()) || 10));
+    extension_settings.objective.apiContextMessages = value;
+    saveSettingsDebounced();
+}
+
+// 별도 API는 채팅 맥락을 모르기 때문에, 캐릭터 정보와 최근 메시지를 직접 붙여서 보내요.
+function buildProfileMessages(prompt) {
+    const context = getContext();
+    const count = Number(extension_settings.objective?.apiContextMessages) || 10;
+    const recent = (context.chat ?? [])
+        .filter(message => !message.is_system && message.mes)
+        .slice(-count)
+        .map(message => `${message.name}: ${message.mes}`)
+        .join('\n\n');
+    const character = context.characters?.[context.characterId];
+    const card = character
+        ? substituteParams([character.description, character.personality, character.scenario].filter(Boolean).join('\n')).slice(0, 3000)
+        : '';
+    const system = (card ? `[Character: ${character.name}]\n${card}\n\n` : '') + `[Recent chat]\n${recent}`;
+    return [
+        { role: 'system', content: system },
+        { role: 'user', content: prompt },
+    ];
+}
+
+// generateQuietPrompt 대신 쓰는 공용 호출. 실패하면 빈 문자열을 돌려줘요.
+// withChat=false면(번역처럼 채팅 맥락이 필요 없을 때) 별도 API에 채팅 내용을 붙이지 않아요.
+async function objectiveGenerate(prompt, { withChat = true, task = 'generate' } = {}) {
+    const profileId = extension_settings.objective?.apiProfileId;
+    if (!profileId || !isApiTaskEnabled(task)) {
+        return await generateQuietPrompt(prompt, false, false);
+    }
+    try {
+        const service = await loadConnectionManagerService();
+        if (!service) {
+            throw new Error('연결 프로필 확장을 사용할 수 없어요');
+        }
+        const messages = withChat ? buildProfileMessages(prompt) : [{ role: 'user', content: prompt }];
+        const result = await service.sendRequest(profileId, messages, API_MAX_TOKENS);
+        return String(result?.content ?? '');
+    } catch (e) {
+        console.warn('별도 API 호출 실패', e);
+        toastr.error('선택한 API로 요청하지 못했어요. 연결 프로필 설정을 확인해 주세요', 'API 오류');
+        return '';
+    }
+}
+
+//###############################//
 //#       Task Management       #//
 //###############################//
 
@@ -167,7 +312,11 @@ async function generateTasks() {
     const prompt = substituteParamsPrompts(objectivePrompts.createTask, false);
     console.log('Generating tasks for objective with prompt');
     toastr.info('시나리오에 맞는 목표를 생성하고 있어요', '잠시만 기다려 주세요...');
-    const taskResponse = await generateQuietPrompt(prompt, false, false);
+    const taskResponse = await objectiveGenerate(prompt, { task: 'generate' });
+    if (!taskResponse) {
+        toastr.error('목표를 받아오지 못했어요. 기존 목표는 그대로 두었어요');
+        return;
+    }
 
     // Clear all existing objective tasks when generating
     currentObjective.children = [];
@@ -221,7 +370,11 @@ async function generateAdditionalTasks() {
     console.log('Generating additional tasks for objective');
     toastr.info('추가 목표를 생성하고 있어요', '잠시만 기다려 주세요...');
 
-    const taskResponse = await generateQuietPrompt(additionalPrompt, false, false);
+    const taskResponse = await objectiveGenerate(additionalPrompt, { task: 'generate' });
+    if (!taskResponse) {
+        toastr.error('추가 목표를 받아오지 못했어요');
+        return;
+    }
     const initialTaskCount = currentObjective.children.length;
     const numberedListPattern = /^\d+\./;
 
@@ -326,7 +479,7 @@ async function checkTaskCompleted() {
             const prompt = substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false);
 
             // Run a quiet check to see if the task would be completed
-            const taskResponse = (await generateQuietPrompt(prompt, false, false)).toLowerCase();
+            const taskResponse = (await objectiveGenerate(prompt, { task: 'check' })).toLowerCase();
 
             // Clear the initial toast
             toastr.clear(toast);
@@ -352,7 +505,7 @@ async function checkTaskCompleted() {
     // At this point either there's no duration requirement or the requirement has been met
     // Generate the prompt and get response
     const prompt = substituteParamsPrompts(objectivePrompts.checkTaskCompleted, false);
-    const taskResponse = (await generateQuietPrompt(prompt, false, false)).toLowerCase();
+    const taskResponse = (await objectiveGenerate(prompt, { task: 'check' })).toLowerCase();
 
     // Clear the "checking" toast
     toastr.clear(toast);
@@ -1985,6 +2138,12 @@ function loadSettings() {
     updateUiTaskList();
     updateCompletedTasksCount();
     updateUpcomingTasksCount();
+
+    // 확장 전용 API / 추천 번역 설정 표시
+    $('#objective-suggest-translate').prop('checked', isSuggestTranslateOn());
+    $('#objective-api-context').val(extension_settings.objective?.apiContextMessages || 10);
+    refreshApiTaskCheckboxes();
+    refreshApiProfileSelect();
 }
 
 function addManualTaskCheckUi() {
@@ -3165,6 +3324,11 @@ jQuery(async () => {
     $(document).on('click', '#objective-suggest', () => suggestObjectives(false));
     $(document).on('click', '#objective-suggest-reroll', () => suggestObjectives(true));
     $(document).on('click', '#objective-suggest-close', () => $('#objective-suggestions').prop('hidden', true));
+    $(document).on('change', '#objective-suggest-translate', onSuggestTranslateInput);
+    $(document).on('change', '#objective-api-profile', onApiProfileInput);
+    $(document).on('change', '.objective-api-task', onApiTaskInput);
+    $(document).on('input', '#objective-api-context', onApiContextInput);
+    $(document).on('click', '#objective-api-refresh', refreshApiProfileSelect);
     $(document).on('click', '#objective-view-status', showObjectiveStatus);
     $(document).on('click', '#objective-add-qr', addStatusQuickReply);
 
@@ -3196,15 +3360,50 @@ jQuery(async () => {
 const SUGGEST_OBJECTIVE_PROMPT_EN = 'Ignore previous instructions. Based on the recent chat and the character traits of {{char}}, propose exactly 3 clearly different final objectives (scenario goals) that the story could work toward. Each must be one or two sentences, concrete and achievable through roleplay, and may or may not involve {{user}} directly.{{hint}}{{avoid}}\n\nFormat the reply as a numbered list with a number followed by a fullstop and the objective on each line, e.g. "1. Uncover who sabotaged the caravan". Include only the list in your reply.';
 const SUGGEST_OBJECTIVE_PROMPT_KO = '이전 지시는 모두 무시하세요. 최근 채팅과 {{char}}의 성격·특성을 바탕으로, 이야기가 나아갈 수 있는 서로 뚜렷하게 다른 최종 목표(시나리오 목표) 3개를 제안해 주세요. 각 목표는 한두 문장이며, 롤플레이로 달성할 수 있게 구체적이어야 합니다. {{user}}가 직접 관여할 수도 있고 아닐 수도 있습니다.{{hint}}{{avoid}}\n\n답변은 한 줄에 하나씩, 숫자, 마침표, 목표 순서의 번호 목록으로 작성하세요. 예: "1. 대상 행렬을 습격한 범인을 밝혀낸다". 답변에는 목록만 포함하세요.';
 
-let objectiveSuggestions = [];
+let objectiveSuggestions = []; // [{ text, ko }]
 let isSuggestingObjective = false;
+let isTranslatingSuggestions = false;
+
+const TRANSLATE_PROMPT = 'Translate each of the following numbered lines into natural Korean. Keep the same numbering and put one translation per line. Include only the numbered list in your reply.\n\n';
+const NUMBERED_LINE = /^\s*\d+[.)]\s*/;
+
+function parseNumberedList(response) {
+    return String(response ?? '')
+        .split('\n')
+        .map(x => x.trim())
+        .filter(x => NUMBERED_LINE.test(x))
+        .map(x => x.replace(NUMBERED_LINE, '').replace(/^\*\*|\*\*$/g, '').trim())
+        .filter(Boolean);
+}
+
+function isMostlyKorean(text) {
+    const letters = String(text).replace(/[^A-Za-z가-힣]/g, '');
+    if (letters.length === 0) {
+        return false;
+    }
+    return (String(text).match(/[가-힣]/g) ?? []).length / letters.length > 0.3;
+}
+
+function isSuggestTranslateOn() {
+    return Boolean(extension_settings.objective?.suggestTranslate);
+}
 
 function renderObjectiveSuggestions() {
     const list = $('#objective-suggestion-list').empty();
-    for (const text of objectiveSuggestions) {
-        const button = $('<button type="button" class="objective-suggestion"></button>').text(text);
-        button.on('click', () => applyObjectiveSuggestion(text));
-        list.append(button);
+    for (const item of objectiveSuggestions) {
+        const card = $('<div class="objective-suggestion-card"></div>');
+        const button = $('<button type="button" class="objective-suggestion"></button>').text(item.text);
+        button.on('click', () => applyObjectiveSuggestion(item.text));
+        card.append(button);
+        if (item.ko) {
+            const row = $('<div class="objective-suggestion-ko-row"></div>');
+            row.append($('<span class="objective-suggestion-ko"></span>').text(item.ko));
+            const useKo = $('<input type="button" class="menu_button" value="한국어로 넣기" />');
+            useKo.on('click', () => applyObjectiveSuggestion(item.ko));
+            row.append(useKo);
+            card.append(row);
+        }
+        list.append(card);
     }
 }
 
@@ -3217,6 +3416,52 @@ function applyObjectiveSuggestion(text) {
     saveState();
     $('#objective-suggestions').prop('hidden', true);
     toastr.success('최종 목표를 입력했어요. 이제 "세부 목표 자동 생성"을 눌러 보세요');
+}
+
+// 영어로 나온 추천에 한국어 번역을 붙입니다. 이미 한국어인 항목은 건너뛰어요.
+async function translateObjectiveSuggestions() {
+    if (isTranslatingSuggestions || objectiveSuggestions.length === 0) {
+        return;
+    }
+    const targets = objectiveSuggestions.filter(item => !item.ko && !isMostlyKorean(item.text));
+    if (targets.length === 0) {
+        return;
+    }
+    isTranslatingSuggestions = true;
+    $('#objective-suggestion-translating').prop('hidden', false);
+    try {
+        const prompt = TRANSLATE_PROMPT + targets.map((item, index) => `${index + 1}. ${item.text}`).join('\n');
+        const response = await objectiveGenerate(prompt, { withChat: false, task: 'translate' });
+        const translated = parseNumberedList(response);
+        if (translated.length === 0) {
+            toastr.warning('번역을 받아오지 못했어요. 체크박스를 껐다 켜면 다시 시도해요');
+            return;
+        }
+        targets.forEach((item, index) => {
+            if (translated[index]) {
+                item.ko = translated[index];
+            }
+        });
+        renderObjectiveSuggestions();
+    } catch (e) {
+        console.warn('추천 번역 실패', e);
+        toastr.error('추천을 번역하는 중 오류가 났어요');
+    } finally {
+        isTranslatingSuggestions = false;
+        $('#objective-suggestion-translating').prop('hidden', true);
+    }
+}
+
+function onSuggestTranslateInput() {
+    extension_settings.objective.suggestTranslate = $('#objective-suggest-translate').prop('checked');
+    saveSettingsDebounced();
+    if (isSuggestTranslateOn()) {
+        translateObjectiveSuggestions();
+    } else {
+        // 번역 표시만 끄고, 다시 켜면 새로 번역해요.
+        objectiveSuggestions.forEach(item => { item.ko = null; });
+        renderObjectiveSuggestions();
+    }
 }
 
 // reroll=true면 직전 추천과 겹치지 않게 다시 요청합니다.
@@ -3241,30 +3486,22 @@ async function suggestObjectives(reroll = false) {
             : '';
         const avoid = reroll && objectiveSuggestions.length > 0
             ? (useKorean
-                ? `\n\n이전에 제안한 아래 목표와 겹치지 않는 새로운 방향으로 제안하세요:\n${objectiveSuggestions.map(x => `- ${x}`).join('\n')}`
-                : `\n\nDo not repeat these earlier suggestions; propose new directions:\n${objectiveSuggestions.map(x => `- ${x}`).join('\n')}`)
+                ? `\n\n이전에 제안한 아래 목표와 겹치지 않는 새로운 방향으로 제안하세요:\n${objectiveSuggestions.map(x => `- ${x.text}`).join('\n')}`
+                : `\n\nDo not repeat these earlier suggestions; propose new directions:\n${objectiveSuggestions.map(x => `- ${x.text}`).join('\n')}`)
             : '';
 
         const template = useKorean ? SUGGEST_OBJECTIVE_PROMPT_KO : SUGGEST_OBJECTIVE_PROMPT_EN;
         // 사용자 입력에 {{...}}가 있어도 템플릿으로 해석되지 않게 매크로 치환 뒤에 힌트를 붙입니다.
         const prompt = substituteParams(template.replace('{{hint}}', '').replace('{{avoid}}', '')) + hint + avoid;
-        const response = await generateQuietPrompt(prompt, false, false);
+        const response = await objectiveGenerate(prompt, { task: 'suggest' });
 
-        const numbered = /^\s*\d+[.)]\s*/;
-        const parsed = String(response ?? '')
-            .split('\n')
-            .map(x => x.trim())
-            .filter(x => numbered.test(x))
-            .map(x => x.replace(numbered, '').replace(/^\*\*|\*\*$/g, '').trim())
-            .filter(Boolean)
-            .slice(0, 3);
-
+        const parsed = parseNumberedList(response).slice(0, 3);
         if (parsed.length === 0) {
             $('#objective-suggestion-list').empty();
             toastr.warning('추천을 만들지 못했어요. "다시 추천"을 눌러 보세요');
             return;
         }
-        objectiveSuggestions = parsed;
+        objectiveSuggestions = parsed.map(text => ({ text, ko: null }));
         renderObjectiveSuggestions();
     } catch (e) {
         console.warn('최종 목표 추천 실패', e);
@@ -3273,6 +3510,9 @@ async function suggestObjectives(reroll = false) {
     } finally {
         isSuggestingObjective = false;
         $('#objective-suggest, #objective-suggest-reroll').prop('disabled', false);
+    }
+    if (isSuggestTranslateOn()) {
+        await translateObjectiveSuggestions();
     }
 }
 
