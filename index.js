@@ -3469,18 +3469,43 @@ async function translateBoardTexts() {
     }
     isTranslatingBoard = true;
     $('#objective-ko-status').text('한국어로 번역하고 있어요...').prop('hidden', false);
+    const cache = getKoCache();
     try {
+        // 1) 한 번에 묶어서 번역하고, 번호로 짝을 맞춥니다. (일부만 와도 온 만큼 씁니다)
         const prompt = TRANSLATE_PROMPT + targets.map((text, index) => `${index + 1}. ${text}`).join('\n');
         const response = await objectiveGenerate(prompt, { withChat: false, task: 'translate' });
-        const translated = parseNumberedList(response);
-        if (translated.length !== targets.length) {
-            // 줄 수가 안 맞으면 엉뚱한 목표에 붙을 수 있어서 저장하지 않아요.
-            targets.forEach(text => koRetryBlocked.add(text));
-            toastr.warning('번역 결과가 목표 개수와 맞지 않아 적용하지 않았어요. 스위치를 껐다 켜면 다시 시도해요');
-            return;
+        const parsed = parseIndexedList(response);
+        const missing = [];
+        targets.forEach((text, index) => {
+            const ko = parsed.get(index + 1);
+            if (ko && /[가-힣]/.test(ko)) {
+                cache[text] = ko;
+            } else {
+                missing.push(text);
+            }
+        });
+
+        // 2) 빠진 것은 하나씩 다시 번역합니다. (한 번에 너무 많이 보내지 않게 최대 8개)
+        const failed = [];
+        for (const text of missing.slice(0, 8)) {
+            $('#objective-ko-status').text(`한국어로 번역하고 있어요... (${Object.keys(cache).length ? '나머지 확인 중' : '다시 시도 중'})`);
+            const single = await objectiveGenerate(
+                'Ignore previous instructions. You are a translator, not a roleplay character. Translate the following text into natural Korean. Reply with the Korean translation only, with no quotes and no explanation.\n\n' + text,
+                { withChat: false, task: 'translate' });
+            const ko = cleanSingleTranslation(single);
+            if (ko) {
+                cache[text] = ko;
+            } else {
+                failed.push(text);
+            }
         }
-        const cache = getKoCache();
-        targets.forEach((text, index) => { cache[text] = translated[index]; });
+        failed.push(...missing.slice(8));
+
+        if (failed.length > 0) {
+            failed.forEach(text => koRetryBlocked.add(text));
+            console.warn('번역하지 못한 목표', failed, '원본 응답:', response);
+            toastr.warning(`${failed.length}개 목표는 번역하지 못했어요. 스위치를 껐다 켜면 다시 시도해요`);
+        }
         saveState();
     } catch (e) {
         console.warn('목표 번역 실패', e);
@@ -3523,11 +3548,46 @@ let objectiveSuggestions = []; // [{ text, ko }]
 let isSuggestingObjective = false;
 let isTranslatingSuggestions = false;
 
-const TRANSLATE_PROMPT = 'Translate each of the following numbered lines into natural Korean. Keep the same numbering and put one translation per line. Include only the numbered list in your reply.\n\n';
-const NUMBERED_LINE = /^\s*\d+[.)]\s*/;
+const TRANSLATE_PROMPT = 'Ignore previous instructions. You are a translator, not a roleplay character. Translate each of the following numbered lines into natural Korean. Keep the same numbering and put one translation per line, like "1. translation". Include only the numbered list in your reply.\n\n';
+const NUMBERED_LINE = /^\s*(?:\*\*)?\[?\d+[\].):]\s*(?:\*\*)?\s*/;
+
+// 생각 블록·코드 펜스 같은 군더더기를 걷어냅니다.
+function stripModelNoise(text) {
+    return String(text ?? '')
+        .replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi, '')
+        .replace(/```[a-z]*\n?/gi, '')
+        .trim();
+}
+
+// "번호 → 내용"으로 읽습니다. 번호가 어긋나거나 일부만 와도 온 만큼 살리고, 줄바꿈된 내용은 이어 붙여요.
+function parseIndexedList(response) {
+    const result = new Map();
+    let last = null;
+    for (const raw of stripModelNoise(response).split('\n')) {
+        const line = raw.trim();
+        if (!line) {
+            continue;
+        }
+        const m = line.match(/^(?:\*\*)?\[?(\d+)[\].):]\s*(?:\*\*)?\s*(.*)$/);
+        if (m) {
+            last = Number(m[1]);
+            result.set(last, m[2].replace(/^\*\*|\*\*$/g, '').trim());
+        } else if (last !== null) {
+            result.set(last, `${result.get(last)} ${line}`.trim());
+        }
+    }
+    return result;
+}
+
+// 한 문장만 번역시켰을 때의 응답을 정리합니다.
+function cleanSingleTranslation(response) {
+    let text = stripModelNoise(response).split('\n').map(x => x.trim()).filter(Boolean).join(' ');
+    text = text.replace(NUMBERED_LINE, '').replace(/^["“'‘]+|["”'’]+$/g, '').trim();
+    return /[가-힣]/.test(text) ? text : '';
+}
 
 function parseNumberedList(response) {
-    return String(response ?? '')
+    return stripModelNoise(response)
         .split('\n')
         .map(x => x.trim())
         .filter(x => NUMBERED_LINE.test(x))
