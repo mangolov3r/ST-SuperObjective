@@ -900,9 +900,9 @@ class ObjectiveTask {
         <div id="objective-task-item-${this.id}" class="objective-task-item ${this.completed ? 'is-done' : ''}">
             <div id="objective-task-label-${this.id}" class="flex1 checkbox_label alignItemsCenter qb-task-row">
                 <input id="objective-task-complete-${this.id}" class="qb-task-check" type="checkbox" ${this.completed ? 'checked' : ''}>
-                <span id="objective-task-description-${this.id}" class="objective-task" contenteditable="true">${escapeHtmlText(this.description)}</span>
+                <span id="objective-task-description-${this.id}" class="objective-task" title="눌러서 수정">${escapeHtmlText(this.description)}</span>
             </div>
-            <div id="objective-task-ko-${this.id}" class="qb-task-ko" hidden></div>
+            <div id="objective-task-ko-${this.id}" class="qb-task-ko" title="눌러서 한국어로 수정" hidden></div>
             <div class="qb-task-tools">
                 <div id="objective-task-edit-${this.id}" class="objective-task-button fa-solid fa-pen fa-fw" title="목표 수정 (Enter 저장 · Esc 취소)"></div>
                 <div id="objective-task-drag-${this.id}" class="objective-task-button fa-solid fa-grip-vertical fa-fw" title="드래그해서 순서 변경"></div>
@@ -950,12 +950,8 @@ class ObjectiveTask {
         // Add event listeners and set properties
         $(`#objective-task-complete-${this.id}`).prop('checked', this.completed);
         $(`#objective-task-complete-${this.id}`).on('click', () => (this.onCompleteClick()));
-        $(`#objective-task-description-${this.id}`).on('keyup', () => (this.onDescriptionUpdate()));
-        $(`#objective-task-description-${this.id}`).on('focusout', () => (this.onDescriptionFocusout()));
-        $(`#objective-task-description-${this.id}`).on('focusin', () => (this.onDescriptionFocusin()));
-        $(`#objective-task-description-${this.id}`).on('keydown', (event) => (this.onDescriptionKeydown(event)));
-        $(`#objective-task-description-${this.id}`).on('paste', (event) => (this.onDescriptionPaste(event)));
-        $(`#objective-task-edit-${this.id}`).on('click', () => (this.onEditClick()));
+        $(`#objective-task-description-${this.id}`).on('click', () => openTaskEditor(this.id));
+        $(`#objective-task-edit-${this.id}`).on('click', () => openTaskEditor(this.id));
         $(`#objective-task-delete-${this.id}`).on('click', () => (this.onDeleteClick()));
         $(`#objective-task-add-${this.id}`).on('click', () => (this.onAddClick()));
         this.branchButton.on('click', () => (this.onBranchClick()));
@@ -1041,72 +1037,6 @@ class ObjectiveTask {
         updateUiTaskList();
     }
 
-    onDescriptionUpdate() {
-        this.description = this.descriptionSpan.text();
-    }
-
-    onDescriptionFocusin() {
-        this.editOriginal = this.description;
-    }
-
-    onDescriptionKeydown(event) {
-        if (event.key === 'Enter') {
-            event.preventDefault();
-            event.currentTarget.blur();
-        } else if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            this.descriptionSpan.text(this.editOriginal ?? this.description);
-            event.currentTarget.blur();
-        }
-    }
-
-    onDescriptionPaste(event) {
-        // 서식 없이 글자만 붙여넣어요.
-        event.preventDefault();
-        const text = (event.originalEvent || event).clipboardData?.getData('text/plain') ?? '';
-        document.execCommand('insertText', false, text.replace(/\s+/g, ' '));
-    }
-
-    onEditClick() {
-        const el = this.descriptionSpan.get(0);
-        if (!el) {
-            return;
-        }
-        el.focus();
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        range.collapse(false);
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-    }
-
-    onDescriptionFocusout() {
-        const original = this.editOriginal ?? this.description;
-        const next = this.descriptionSpan.text().replace(/\s+/g, ' ').trim();
-        if (!next) {
-            // 비워 두면 원래 내용으로 되돌려요.
-            this.description = original;
-            this.descriptionSpan.text(original);
-            if (original) {
-                toastr.warning('목표 내용이 비어 있어서 원래대로 되돌렸어요');
-            }
-            return;
-        }
-        this.description = next;
-        this.descriptionSpan.text(next);
-        if (next === original) {
-            return;
-        }
-        // 현재 · 예정 · 완료 목표 어디를 고쳤든 AI 프롬프트와 퀘스트바에 바로 반영해요.
-        if (currentTask && currentTask.id) {
-            setCurrentTask(currentTask.id, true);
-        }
-        refreshKoView();
-        saveState();
-    }
-
     onDeleteClick() {
         const parent = getTaskById(this.parentId);
         const taskIndex = parent.children.findIndex(task => task.id === this.id);
@@ -1144,9 +1074,11 @@ class ObjectiveTask {
 
     onAddClick() {
         const addAtIndex = this.getIndex() + 1;
-        currentObjective.addTask('새 목표', addAtIndex);
+        const newTask = currentObjective.addTask('새 목표', addAtIndex);
         updateUiTaskList();
         saveState();
+        // 바로 내용을 적을 수 있게 입력창을 열어요. (한국어로 적어도 영어로 변환돼요)
+        openTaskEditor(newTask.id, { text: '' });
     }
 
     onDurationClick() {
@@ -1889,6 +1821,7 @@ function updateUiTaskList() {
             const newTask = currentObjective.addTask('');
             updateUiTaskList();
             setCurrentTask(newTask.id);
+            openTaskEditor(newTask.id, { text: '' });
         });
     }
 
@@ -1899,6 +1832,7 @@ function updateUiTaskList() {
     updateProgressBar();
     updateQuestBanner();
     refreshKoView();
+    restoreActiveEditor();
 }
 
 // Initialize sortable functionality for task items
@@ -2023,12 +1957,14 @@ function onParentClick() {
 
 // Trigger creation of new tasks with given objective.
 async function onGenerateObjectiveClick() {
+    await objectiveCommitPromise; // 입력한 한국어가 영어로 바뀔 때까지 기다려요
     await generateTasks();
     saveState();
 }
 
 // Trigger creation of additional tasks for the current objective
 async function onGenerateAdditionalTasksClick() {
+    await objectiveCommitPromise;
     await generateAdditionalTasks();
     saveState();
 }
@@ -2039,11 +1975,82 @@ function onChatDepthInput() {
     setCurrentTask(); // Ensure extension prompt is updated
 }
 
+let objectiveCommitPromise = Promise.resolve();
+let objectiveKoShown = ''; // 번역 칸을 눌러 입력창에 넣은 한국어 원문
+
 function onObjectiveTextFocusOut() {
-    if (currentObjective) {
-        currentObjective.description = $('#objective-text').val();
-        saveState();
+    objectiveCommitPromise = commitObjectiveText();
+    return objectiveCommitPromise;
+}
+
+// 최종 목표 입력칸의 내용을 확정합니다. 한국어면 영어로 번역해서 넣어요.
+async function commitObjectiveText() {
+    if (!currentObjective) {
+        return;
     }
+    const raw = String($('#objective-text').val() ?? '').trim();
+    // 번역 칸에서 가져온 한국어를 고치지 않고 나갔다면 원래 영어를 유지해요.
+    if (objectiveKoShown && raw === objectiveKoShown) {
+        objectiveKoShown = '';
+        $('#objective-text').val(currentObjective.description);
+        return;
+    }
+    const force = Boolean(objectiveKoShown);
+    objectiveKoShown = '';
+    if (raw === currentObjective.description) {
+        return;
+    }
+    const prepared = await prepareGoalText(raw, force);
+    if (prepared === null) {
+        // 번역 실패: 내용이 사라지지 않게 입력한 그대로 저장해요.
+        currentObjective.description = raw;
+        saveState();
+        toastr.warning('영어로 번역하지 못해서 입력한 그대로 저장했어요. 다시 입력하면 번역을 시도해요');
+        return;
+    }
+    currentObjective.description = prepared.en;
+    if (prepared.ko) {
+        getKoCache()[koKey(prepared.en)] = prepared.ko;
+        if (String($('#objective-text').val() ?? '').trim() === raw) {
+            $('#objective-text').val(prepared.en);
+        }
+        toastr.success(prepared.en, '영어로 번역해서 입력했어요');
+    }
+    saveState();
+    refreshKoView();
+}
+
+// 한국어를 영어로 바꿔 줍니다. 실패하면 null.
+async function translateToEnglish(text) {
+    const prompt = 'Ignore previous instructions. You are a translator, not a roleplay character. Translate the following Korean text into natural English. Keep names and proper nouns as they are. Reply with the English translation only, with no quotes and no explanation.\n\n' + text;
+    try {
+        const response = await objectiveGenerate(prompt, { withChat: false, task: 'translate' });
+        const en = String(response ?? '')
+            .split('\n').map(x => x.trim()).filter(Boolean)[0]
+            ?.replace(/^["'“”‘’「」]+|["'“”‘’「」]+$/g, '').trim() ?? '';
+        if (!en || isMostlyKorean(en)) {
+            return null;
+        }
+        return en;
+    } catch (e) {
+        console.warn('영어 번역 실패', e);
+        return null;
+    }
+}
+
+function isAutoEnOn() {
+    return extension_settings.objective?.autoEnInput !== false;
+}
+
+// 사용자가 입력한 목표 글을 확정할 형태로 만듭니다. { en, ko } 또는 번역 실패 시 null
+// force=true면 설정과 관계없이 한국어를 영어로 번역해요. (한국어 번역 칸을 고친 경우)
+async function prepareGoalText(text, force = false) {
+    const clean = koKey(text);
+    if (!isMostlyKorean(clean) || !(force || isAutoEnOn())) {
+        return { en: clean, ko: null };
+    }
+    const en = await translateToEnglish(clean);
+    return en ? { en, ko: clean } : null;
 }
 
 // Update how often we check for task completion
@@ -3353,11 +3360,6 @@ jQuery(async () => {
     getContainer().append(settingsHtml);
 
     $(document).on('click', '#objective-generate', () => runBoardAction('세부 목표를 만드는 중...', onGenerateObjectiveClick));
-    $(document).on('focusin', '#objective-current-quest-text[contenteditable="true"]', onQuestBannerFocusIn);
-    $(document).on('keydown', '#objective-current-quest-text[contenteditable="true"]', onQuestBannerKeydown);
-    $(document).on('paste', '#objective-current-quest-text[contenteditable="true"]', onQuestBannerPaste);
-    $(document).on('focusout', '#objective-current-quest-text[contenteditable="true"]', commitQuestBannerEdit);
-    $(document).on('click', '#objective-current-quest-edit', onQuestBannerEditClick);
     $(document).on('click', '#objective-generate-more', () => runBoardAction('세부 목표를 더 만드는 중...', onGenerateAdditionalTasksClick));
     $(document).on('input', '#objective-chat-depth', onChatDepthInput);
     $(document).on('input', '#objective-check-frequency', onCheckFrequencyInput);
@@ -3478,9 +3480,33 @@ jQuery(async () => {
     });
     $(document).on('input', '#objective-text', () => {
         if (currentObjective) {
-            currentObjective.description = String($('#objective-text').val() ?? '');
+            const value = String($('#objective-text').val() ?? '');
+            // 한국어는 입력을 마칠 때 영어로 번역해서 넣어요. (입력 도중에는 저장하지 않음)
+            if (isAutoEnOn() && isMostlyKorean(value)) {
+                return;
+            }
+            currentObjective.description = value;
             saveState();
         }
+    });
+    $(document).on('click', '#objective-goal-ko', onGoalKoClick);
+    $(document).on('click', '#objective-current-quest-ko', () => openTaskEditor(currentTask?.id, { host: 'banner', fromKo: true }));
+    $(document).on('click', '#objective-current-quest-text[data-editable="1"], #objective-current-quest-edit', () => openTaskEditor(currentTask?.id, { host: 'banner' }));
+    $(document).on('click', '.qb-task-ko', function () {
+        const id = String(this.id).replace('objective-task-ko-', '');
+        openTaskEditor(id, { fromKo: true });
+    });
+    $(document).on('input', '.qb-editor-input', function () {
+        if (activeEdit) {
+            activeEdit.text = this.value;
+        }
+        autoGrowEditor(this);
+    });
+    $(document).on('click', '.qb-editor-save', saveActiveEditor);
+    $(document).on('click', '.qb-editor-cancel', closeActiveEditor);
+    $(document).on('change', '#objective-auto-en', () => {
+        extension_settings.objective.autoEnInput = $('#objective-auto-en').prop('checked');
+        saveSettingsDebounced();
     });
     $(document).on('click', '#objective-suggest', () => suggestObjectives(false));
     $(document).on('click', '#objective-suggest-reroll', () => suggestObjectives(true));
@@ -3488,7 +3514,6 @@ jQuery(async () => {
     $(document).on('change', '#objective-suggest-translate', onSuggestTranslateInput);
     $(document).on('change', '#objective-view-ko', onBoardKoToggle);
     $(document).on('change', '#objective-board-theme', onBoardThemeInput);
-    $(document).on('focusout', '.objective-board .objective-task', () => refreshKoView());
     $(document).on('focusout', '#objective-text', () => refreshKoView());
     $(document).on('change', '#objective-api-profile', onApiProfileInput);
     $(document).on('change', '.objective-api-task', onApiTaskInput);
@@ -3763,11 +3788,10 @@ function applyObjectiveSuggestion(text) {
     if (!currentObjective) {
         return;
     }
-    currentObjective.description = text;
     $('#objective-text').val(text);
-    saveState();
-    refreshKoView();
     $('#objective-suggestions').prop('hidden', true);
+    // 한국어를 넣었다면 영어로 변환해서 확정해요.
+    onObjectiveTextFocusOut();
     toastr.success('최종 목표를 입력했어요. 이제 "세부 목표 자동 생성"을 눌러 보세요');
 }
 
@@ -3914,83 +3938,167 @@ function updateQuestBanner() {
     banner.attr('data-state', state);
     $('#objective-current-quest-tag').text(tag);
     const textEl = $('#objective-current-quest-text');
-    // 직접 고치는 중이면 입력 중인 글을 덮어쓰지 않아요.
-    if (!textEl.is(':focus')) {
-        textEl.text(text);
-    }
+    textEl.text(text);
     // 진행 중인 퀘스트일 때만 바로 수정할 수 있어요. (숨기기 · 대기 · 클리어 상태는 잠김)
     const editable = state === 'active';
-    textEl.attr('contenteditable', editable ? 'true' : 'false').attr('data-editable', editable ? '1' : '0');
+    textEl.attr('data-editable', editable ? '1' : '0');
+    if (!editable && activeEdit?.host === 'banner') {
+        closeActiveEditor();
+    }
     $('#objective-current-quest-edit').prop('hidden', !editable);
     renderKoView();
 }
 
-// 퀘스트바(진행 중인 퀘스트 배너)에서 현재 목표를 바로 수정합니다.
-let questBannerOriginal = '';
+// ----- 목표 수정 입력창 (퀘스트바 · 세부 목표 목록 공용) -----
+// 모바일에서도 쓸 수 있게 Enter/Esc 없이 저장·취소 버튼으로 동작해요.
+let activeEdit = null; // { taskId, host: 'row'|'banner', fromKo, text, saving }
 
-function commitQuestBannerEdit() {
-    const el = $('#objective-current-quest-text');
-    if (!currentTask || !currentTask.id || !currentTask.description) {
+function autoGrowEditor(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(Math.max(el.scrollHeight + 2, 72), 260) + 'px';
+}
+
+function closeActiveEditor() {
+    $('.qb-editor').remove();
+    $('.objective-board .is-editing').removeClass('is-editing');
+    activeEdit = null;
+}
+
+function openTaskEditor(taskId, { host = 'row', fromKo = false, text = null, restore = false } = {}) {
+    const board = $('#objective-quest-board');
+    if (board.length === 0 || board.hasClass('is-busy') || taskId == null || taskId === '') {
         return;
     }
-    const next = el.text().replace(/\s+/g, ' ').trim();
-    if (!next) {
-        el.text(currentTask.description);
-        toastr.warning('목표 내용이 비어 있어서 원래대로 되돌렸어요');
+    let task;
+    try {
+        task = getTaskById(taskId);
+    } catch {
         return;
     }
-    el.text(next);
-    if (next === currentTask.description) {
+    if (!task || (host === 'banner' && $('#objective-current-quest').attr('data-state') !== 'active')) {
         return;
     }
-    currentTask.description = next;
-    // 목록의 해당 줄도 같은 글로 맞춰요.
-    if (currentTask.descriptionSpan && currentTask.descriptionSpan.length) {
-        currentTask.descriptionSpan.text(next);
+    closeActiveEditor();
+
+    let initial = text;
+    if (initial === null) {
+        const ko = getKoCache()[koKey(task.description)];
+        initial = fromKo && ko ? ko : task.description;
     }
-    // 바뀐 목표를 AI 프롬프트에 바로 다시 주입하고 저장해요.
-    setCurrentTask(currentTask.id, true);
-    updateUpcomingTasks();
+    activeEdit = { taskId: task.id, host, fromKo, text: initial, saving: false };
+
+    const hint = fromKo
+        ? '한국어로 고치면 영어로 자동 번역해서 AI에 넣어요.'
+        : (isAutoEnOn() ? '한국어로 적어도 영어로 자동 번역해서 AI에 넣어요.' : '');
+    const editor = $(`
+        <div class="qb-editor">
+            <textarea class="qb-editor-input" rows="3" spellcheck="false" placeholder="목표 내용을 적어 주세요"></textarea>
+            ${hint ? `<div class="qb-editor-hint">${escapeHtmlText(hint)}</div>` : ''}
+            <div class="qb-editor-actions">
+                <button type="button" class="qb-btn qb-btn-primary qb-btn-small qb-editor-save"><i class="fa-solid fa-check"></i><span>저장</span></button>
+                <button type="button" class="qb-btn qb-btn-small qb-editor-cancel"><i class="fa-solid fa-xmark"></i><span>취소</span></button>
+            </div>
+        </div>`);
+    editor.find('textarea').val(initial);
+
+    if (host === 'banner') {
+        $('#objective-current-quest').addClass('is-editing').append(editor);
+    } else {
+        const item = $(`#objective-task-item-${task.id}`);
+        if (item.length === 0) {
+            activeEdit = null;
+            return;
+        }
+        item.addClass('is-editing').prepend(editor);
+    }
+    const input = editor.find('textarea').get(0);
+    autoGrowEditor(input);
+    if (!restore) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+    }
+}
+
+// 목록이 다시 그려져도 고치던 내용이 사라지지 않게 입력창을 되살려요.
+function restoreActiveEditor() {
+    if (!activeEdit || activeEdit.saving || activeEdit.host !== 'row') {
+        return;
+    }
+    const { taskId, fromKo, text } = activeEdit;
+    activeEdit = null;
+    openTaskEditor(taskId, { host: 'row', fromKo, text, restore: true });
+}
+
+async function saveActiveEditor() {
+    if (!activeEdit || activeEdit.saving) {
+        return;
+    }
+    const edit = activeEdit;
+    const editor = $('.qb-editor');
+    const text = koKey(editor.find('textarea').val());
+    if (!text) {
+        toastr.warning('목표 내용을 적어 주세요');
+        return;
+    }
+    let task;
+    try {
+        task = getTaskById(edit.taskId);
+    } catch {
+        closeActiveEditor();
+        return;
+    }
+
+    edit.saving = true;
+    const willTranslate = isMostlyKorean(text) && (edit.fromKo || isAutoEnOn());
+    editor.find('textarea').prop('disabled', true);
+    editor.find('.qb-btn').prop('disabled', true);
+    editor.find('.qb-editor-save span').text(willTranslate ? '번역 중...' : '저장 중...');
+
+    const prepared = await prepareGoalText(text, edit.fromKo);
+    if (activeEdit !== edit) {
+        return; // 그 사이 입력창이 닫혔어요
+    }
+    if (prepared === null) {
+        edit.saving = false;
+        editor.find('textarea').prop('disabled', false);
+        editor.find('.qb-btn').prop('disabled', false);
+        editor.find('.qb-editor-save span').text('저장');
+        toastr.error('영어로 번역하지 못했어요. 내용은 그대로 두었으니 다시 저장을 눌러 주세요');
+        return;
+    }
+
+    task.description = prepared.en;
+    if (prepared.ko) {
+        getKoCache()[koKey(prepared.en)] = prepared.ko;
+        toastr.success(prepared.en, '영어로 번역해서 저장했어요');
+    } else {
+        toastr.success('목표를 수정했어요', '목표 수정');
+    }
+    closeActiveEditor();
+    if (task.descriptionSpan && task.descriptionSpan.length) {
+        task.descriptionSpan.text(prepared.en);
+    }
+    // 바뀐 목표를 AI 프롬프트(현재 · 예정 목표)에 바로 다시 주입하고 저장해요.
+    if (currentTask && currentTask.id) {
+        setCurrentTask(currentTask.id, true);
+    }
     saveState();
     refreshKoView();
-    toastr.success('현재 퀘스트를 수정했어요', '목표 수정');
 }
 
-function onQuestBannerFocusIn() {
-    questBannerOriginal = currentTask?.description ?? '';
-}
-
-function onQuestBannerKeydown(event) {
-    if (event.key === 'Enter') {
-        event.preventDefault();
-        event.currentTarget.blur();
-    } else if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        $(event.currentTarget).text(questBannerOriginal);
-        event.currentTarget.blur();
-    }
-}
-
-function onQuestBannerPaste(event) {
-    // 서식 없이 글자만 붙여넣어요.
-    event.preventDefault();
-    const text = (event.originalEvent || event).clipboardData?.getData('text/plain') ?? '';
-    document.execCommand('insertText', false, text.replace(/\s+/g, ' '));
-}
-
-function onQuestBannerEditClick() {
-    const el = $('#objective-current-quest-text').get(0);
-    if (!el || el.getAttribute('contenteditable') !== 'true') {
+// 최종 목표 아래 번역 칸을 누르면 한국어 원문을 입력칸에 넣어 고칠 수 있게 해요.
+function onGoalKoClick() {
+    if (!currentObjective) {
         return;
     }
-    el.focus();
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    range.collapse(false);
-    const selection = window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);
+    const ko = getKoCache()[koKey(currentObjective.description)];
+    if (!ko) {
+        return;
+    }
+    objectiveKoShown = ko;
+    const el = $('#objective-text');
+    el.val(ko);
+    el.get(0)?.focus();
 }
 
 const BOARD_THEMES = ['white', 'blueberry', 'sage', 'cloud', 'notebook', 'pixel', 'glass', 'pop', 'gryffindor', 'christmas', 'bear', 'candy', 'ocean'];
@@ -4016,6 +4124,7 @@ function initQuestBoard() {
     const preview = !taskTree || !currentObjective;
     $('#objective-quest-hide').prop('checked', hidden);
     $('#objective-view-ko').prop('checked', isBoardKoOn());
+    $('#objective-auto-en').prop('checked', isAutoEnOn());
     $('#objective-suggest-translate').prop('checked', isSuggestTranslateOn());
     koRetryBlocked = new Set();
     // 채팅이 없으면 화면만 보여 주고, 작업 버튼은 잠가요.

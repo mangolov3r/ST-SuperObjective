@@ -1088,25 +1088,6 @@
     min-width: 0;
 }
 
-/* 퀘스트바에서 바로 수정 */
-.objective-board .qb-current-text[data-editable='1'] {
-    padding: 1px 4px;
-    margin: -1px -4px;
-    border-radius: 8px;
-    outline: 1px dashed transparent;
-    cursor: text;
-    transition: outline-color 0.15s, background 0.15s;
-}
-
-.objective-board .qb-current-text[data-editable='1']:hover {
-    outline-color: var(--c-line-strong);
-}
-
-.objective-board .qb-current-text[data-editable='1']:focus {
-    background: var(--bg-field);
-    outline: 2px solid var(--c-accent);
-}
-
 .objective-board .qb-current-edit {
     flex: none;
     display: inline-flex;
@@ -1286,11 +1267,7 @@
 .objective-board .objective-task:hover {
     border-color: var(--c-line-strong);
     border-style: dashed;
-    cursor: text;
-}
-
-.objective-board .objective-task:focus {
-    border-style: solid;
+    cursor: pointer;
 }
 
 .objective-board.is-busy .objective-task {
@@ -2885,4 +2862,75 @@
     .objective-board[data-qb-theme='notebook'] .qb-btn:hover:not(:disabled) {
         transform: none;
     }
+}
+
+
+/* ---------- 목표 수정 입력창 (모바일 대응: 저장/취소 버튼) ---------- */
+.objective-board .qb-current-text[data-editable='1'] {
+    cursor: pointer;
+}
+
+.objective-board .qb-current-ko,
+.objective-board .qb-task-ko,
+.objective-board .qb-ko-block {
+    cursor: pointer;
+}
+
+.objective-board .qb-editor {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    flex: 1 1 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+}
+
+.objective-board .qb-editor-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 72px;
+    padding: 8px 10px;
+    color: var(--c-text);
+    font: inherit;
+    font-size: max(16px, var(--fs));
+    line-height: 1.5;
+    background: var(--bg-field);
+    border: 1.5px solid var(--c-accent);
+    border-radius: 10px;
+    outline: none;
+    resize: vertical;
+}
+
+.objective-board .qb-editor-hint {
+    color: var(--c-sub);
+    font-size: var(--fs-xs);
+}
+
+.objective-board .qb-editor-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.objective-board .qb-editor-actions .qb-btn {
+    min-height: 38px;
+    padding: 0 16px;
+}
+
+.objective-board .objective-task-item.is-editing > :not(.qb-editor) {
+    display: none;
+}
+
+.objective-board .objective-task-item.is-editing::after {
+    display: none;
+}
+
+.objective-board .qb-current.is-editing {
+    flex-wrap: wrap;
+}
+
+.objective-board .qb-current.is-editing > :not(.qb-editor):not(.qb-current-tag) {
+    display: none;
 }
