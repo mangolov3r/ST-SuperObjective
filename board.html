@@ -81,6 +81,11 @@
                 title="모든 세부 목표를 끝낸 메인 퀘스트를 아카이브에 보관하고 새 목표를 정해요">
                 <i class="fa-solid fa-box-archive"></i><span>아카이브에 보관</span>
             </button>
+            <button id="objective-trash-open" class="qb-btn" type="button"
+                title="삭제 · 초기화 · 다시 생성으로 사라진 목표를 보고 복원해요">
+                <i class="fa-solid fa-trash-can-arrow-up"></i><span>휴지통</span>
+                <span id="objective-trash-count" class="qb-badge" hidden></span>
+            </button>
             <button id="objective-archive-open" class="qb-btn" type="button"
                 title="세부 목표를 모두 끝내 보관된 지난 메인 퀘스트를 봐요">
                 <i class="fa-solid fa-box-archive"></i><span>아카이브</span>
@@ -153,6 +158,20 @@
         <div class="qb-actions">
             <button id="objective-archive-close" class="qb-btn" type="button">
                 <i class="fa-solid fa-arrow-left"></i><span>퀘스트 보드로 돌아가기</span>
+            </button>
+        </div>
+    </section>
+
+    <!-- 휴지통: 삭제한 목표 -->
+    <section id="objective-trash" class="qb-panel qb-archive qb-trash" hidden>
+        <div class="qb-ribbon"><span>휴지통 · 최근 50개</span></div>
+        <div id="objective-trash-list" class="qb-archive-list"></div>
+        <div class="qb-actions">
+            <button id="objective-trash-close" class="qb-btn" type="button">
+                <i class="fa-solid fa-arrow-left"></i><span>퀘스트 보드로 돌아가기</span>
+            </button>
+            <button id="objective-trash-empty" class="qb-btn qb-btn-danger" type="button">
+                <i class="fa-solid fa-broom"></i><span>휴지통 비우기</span>
             </button>
         </div>
     </section>

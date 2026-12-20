@@ -532,7 +532,8 @@ async function generateTasks(target = currentObjective) {
         return;
     }
 
-    // Clear all existing objective tasks when generating
+    // Clear all existing objective tasks when generating (이전 목록은 휴지통에 보관해요)
+    trashChildren(target, '다시 생성');
     target.children = [];
     const numberedListPattern = /^\d+\./;
 
@@ -1301,11 +1302,14 @@ class ObjectiveTask {
         // Check if this task has children
         if (this.children.length > 0) {
             // Ask for confirmation when deleting a task with children
-            const confirmMessage = "이 목표에는 하위 목표가 있어요. 하위 목표도 함께 삭제돼요. 계속할까요?";
+            const confirmMessage = "이 목표에는 하위 목표가 있어요. 하위 목표도 함께 휴지통으로 가요. 계속할까요?";
             if (!confirm(confirmMessage)) {
                 return;
             }
         }
+
+        // 삭제 전에 휴지통에 보관해요. (퀘스트 보드의 휴지통에서 복원할 수 있어요)
+        trashTask(this, parent, taskIndex, '삭제');
 
         // Remove this task from its parent's children array
         parent.children.splice(taskIndex, 1);
@@ -2004,6 +2008,7 @@ function saveState() {
         statistics: chat_metadata.objective.statistics,
         koCache: chat_metadata.objective?.koCache ?? {},
         expandedTasks: expandedTaskIds ? [...expandedTaskIds] : null,
+        trashedTasks: chat_metadata.objective?.trashedTasks ?? [],
         pastObjectives: chat_metadata.objective?.pastObjectives ?? [],
         archivedObjectives: chat_metadata.objective?.archivedObjectives ?? [],
     };
@@ -2343,6 +2348,7 @@ async function onClearTasksClick() {
         if (!confirmed) {
             return;
         }
+        trashChildren(currentObjective, '초기화');
         currentObjective.children = [];
         // Clear recently completed tasks as well
         recentlyCompletedTasks = [];
@@ -3782,6 +3788,11 @@ jQuery(async () => {
     $(document).on('click', '#objective-check-now', () => runBoardAction('달성 여부를 확인하는 중...', checkTaskCompleted));
     $(document).on('click', '#objective-complete-current', markTaskCompleted);
     $(document).on('click', '#objective-open-board', openQuestBoard);
+    $(document).on('click', '#objective-trash-open', () => toggleTrashView(true));
+    $(document).on('click', '#objective-trash-close', () => toggleTrashView(false));
+    $(document).on('click', '.qb-trash-restore', onTrashRestoreClick);
+    $(document).on('click', '.qb-trash-delete', onTrashDeleteClick);
+    $(document).on('click', '#objective-trash-empty', onTrashEmptyClick);
     $(document).on('click', '#objective-archive-open', () => toggleArchiveView(true));
     $(document).on('click', '#objective-archive-close', () => toggleArchiveView(false));
     $(document).on('click', '.qb-archive-delete', onArchiveDeleteClick);
@@ -4206,6 +4217,183 @@ function compactQuest(task) {
         quest.c = task.children.map(compactQuest);
     }
     return quest;
+}
+
+//###############################//
+//#          임시 휴지통          #//
+//###############################//
+// 삭제 · 초기화 · 다시 생성으로 사라지는 목표를 채팅마다 최근 50개까지 보관해요.
+const TRASH_LIMIT = 50;
+
+function getTrash() {
+    if (!chat_metadata.objective) {
+        return [];
+    }
+    if (!Array.isArray(chat_metadata.objective.trashedTasks)) {
+        chat_metadata.objective.trashedTasks = [];
+    }
+    return chat_metadata.objective.trashedTasks;
+}
+
+// 목표 하나(하위 목표 포함)를 휴지통에 넣어요. index는 원래 부모 목록에서의 위치예요.
+function trashTask(task, parent, index, reason) {
+    if (!task || !chat_metadata.objective || (!koKey(task.description) && task.children.length === 0)) {
+        return;
+    }
+    const trash = getTrash();
+    const lastId = trash.reduce((max, entry) => Math.max(max, Number(entry.id) || 0), 0);
+    trash.push({
+        id: lastId + 1,
+        trashedAt: new Date().toISOString(),
+        reason: reason,
+        parentId: parent?.id ?? '',
+        parentText: parent && parent.parentId !== '' ? parent.description : '',
+        index: index,
+        task: task.toSaveStateRecurse(),
+    });
+    while (trash.length > TRASH_LIMIT) {
+        trash.shift();
+    }
+    renderTrash();
+}
+
+function trashChildren(node, reason) {
+    (node?.children ?? []).forEach((child, index) => trashTask(child, node, index, reason));
+}
+
+// 저장된 목표 데이터를 새 id로 다시 만들어요. (삭제한 사이에 같은 id가 다른 목표에 쓰였을 수 있어서요)
+function rebuildTrashedTask(saved, parentId, counter) {
+    const task = new ObjectiveTask({
+        id: counter.next++,
+        description: saved.description,
+        completed: saved.completed,
+        parentId: parentId,
+        completionDate: saved.completionDate || null,
+        duration: saved.duration || 0,
+        elapsedMessages: saved.elapsedMessages || 0,
+    });
+    task.children = (saved.children || []).map(child => rebuildTrashedTask(child, task.id, counter));
+    return task;
+}
+
+function countTrashedTasks(saved) {
+    return 1 + (saved.children || []).reduce((sum, child) => sum + countTrashedTasks(child), 0);
+}
+
+function renderTrash() {
+    const trash = getTrash();
+    $('#objective-trash-count').text(trash.length > 0 ? trash.length : '').prop('hidden', trash.length === 0);
+    const list = $('#objective-trash-list');
+    if (list.length === 0) {
+        return;
+    }
+    $('#objective-trash-empty').prop('disabled', trash.length === 0);
+    if (trash.length === 0) {
+        list.html('<div class="qb-note">휴지통이 비어 있어요. 삭제한 목표는 여기에 모여서 복원할 수 있어요.</div>');
+        return;
+    }
+    const html = [...trash].reverse().map(entry => {
+        const total = countTrashedTasks(entry.task);
+        const where = entry.parentText ? `「${escapeHtmlText(entry.parentText)}」 안` : '맨 위 목록';
+        const sub = total > 1 ? ` · 하위 ${total - 1}개 포함` : '';
+        return `
+        <div class="qb-trash-entry">
+            <div class="qb-trash-text">${escapeHtmlText(entry.task.description || '(빈 목표)')}</div>
+            <div class="qb-trash-meta">${escapeHtmlText(formatArchiveDate(entry.trashedAt))} · ${escapeHtmlText(entry.reason || '삭제')} · ${where}${sub}</div>
+            <div class="qb-archive-tools">
+                <button class="qb-btn qb-btn-small qb-trash-restore" type="button" data-trash-id="${Number(entry.id)}" title="원래 있던 자리로 되돌려요">
+                    <i class="fa-solid fa-rotate-left"></i><span>복원</span>
+                </button>
+                <button class="qb-btn qb-btn-small qb-btn-danger qb-trash-delete" type="button" data-trash-id="${Number(entry.id)}" title="휴지통에서 완전히 지워요">
+                    <i class="fa-solid fa-xmark"></i><span>완전 삭제</span>
+                </button>
+            </div>
+        </div>`;
+    }).join('');
+    list.html(html);
+}
+
+function toggleTrashView(show) {
+    const board = $('#objective-quest-board');
+    if (board.length === 0) {
+        return;
+    }
+    if (show) {
+        renderTrash();
+    }
+    $('#objective-archive').prop('hidden', true);
+    $('#objective-trash').prop('hidden', !show);
+    board.find('.qb-main, .qb-list:not(#objective-archive), .qb-footer').prop('hidden', show);
+}
+
+function onTrashRestoreClick() {
+    const id = Number($(this).attr('data-trash-id'));
+    const trash = getTrash();
+    const entryIndex = trash.findIndex(entry => Number(entry.id) === id);
+    if (entryIndex === -1 || !currentObjective) {
+        return;
+    }
+    const entry = trash[entryIndex];
+
+    // 원래 부모가 그대로 있으면 그 자리에, 없으면 맨 위 목록 맨 끝에 되돌려요
+    let parent = null;
+    try {
+        parent = getTaskById(entry.parentId);
+    } catch {
+        parent = null;
+    }
+    const sameParent = parent && (parent.parentId === '' || parent.description === entry.parentText);
+    let fellBack = false;
+    if (!sameParent) {
+        parent = taskTree;
+        fellBack = true;
+    }
+
+    const counter = { next: getHighestTaskIdRecurse(taskTree) + 1 };
+    const restored = rebuildTrashedTask(entry.task, parent.id, counter);
+    const position = fellBack ? parent.children.length : Math.min(Math.max(Number(entry.index) || 0, 0), parent.children.length);
+    parent.children.splice(position, 0, restored);
+    trash.splice(entryIndex, 1);
+
+    if (parent.parentId !== '') {
+        setTaskExpanded(parent, true);
+    }
+    restored.checkParentComplete();
+    updateUiTaskList();
+    setCurrentTask();
+    updateUpcomingTasks();
+    saveState();
+    // 휴지통 화면은 열어 둔 채로 목록만 새로 그려요
+    renderTrash();
+    toastr.success(fellBack ? '원래 자리가 없어서 맨 위 목록 끝에 복원했어요' : '원래 자리에 복원했어요', '휴지통');
+}
+
+async function onTrashDeleteClick() {
+    const id = Number($(this).attr('data-trash-id'));
+    const confirmed = await callGenericPopup('이 목표를 휴지통에서 완전히 지울까요? 되돌릴 수 없어요.', POPUP_TYPE.CONFIRM, '', { okButton: '완전 삭제', cancelButton: '취소' });
+    if (!confirmed) {
+        return;
+    }
+    const trash = getTrash();
+    const index = trash.findIndex(entry => Number(entry.id) === id);
+    if (index !== -1) {
+        trash.splice(index, 1);
+        saveState();
+        renderTrash();
+    }
+}
+
+async function onTrashEmptyClick() {
+    if (getTrash().length === 0) {
+        return;
+    }
+    const confirmed = await callGenericPopup('휴지통을 모두 비울까요? 되돌릴 수 없어요.', POPUP_TYPE.CONFIRM, '', { okButton: '비우기', cancelButton: '취소' });
+    if (!confirmed) {
+        return;
+    }
+    chat_metadata.objective.trashedTasks = [];
+    saveState();
+    renderTrash();
 }
 
 function getArchive() {
@@ -4820,6 +5008,7 @@ function initQuestBoard() {
     $('#objective-counter').text(checkCounter);
     updateUiTaskList();
     renderArchive();
+    renderTrash();
     $('#objective-tasks').prop('hidden', hidden);
     updateQuestBanner();
     refreshKoView();

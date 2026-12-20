@@ -3097,3 +3097,31 @@
     line-height: 22px;
     font-variant-numeric: tabular-nums;
 }
+
+
+/* ---------- 휴지통 (ko.16.3) ---------- */
+.objective-board .qb-trash-entry {
+    margin: 0 0 7px;
+    padding: 8px 10px;
+    background: var(--bg-row);
+    border: var(--bd-w) var(--bd-style) var(--c-line);
+    border-radius: var(--r-row);
+}
+
+.objective-board .qb-trash-text {
+    color: var(--c-text, inherit);
+    font-size: var(--fs);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.objective-board .qb-trash-meta {
+    margin-top: 2px;
+    color: var(--c-mute);
+    font-size: var(--fs-sm);
+    overflow-wrap: anywhere;
+}
+
+.objective-board .qb-trash-entry .qb-archive-tools {
+    margin-top: 6px;
+}
