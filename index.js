@@ -3850,18 +3850,18 @@ function updateQuestBanner() {
     renderKoView();
 }
 
-const BOARD_THEMES = ['cloud', 'notebook', 'pixel', 'glass', 'pop', 'gryffindor', 'christmas', 'bear', 'candy', 'ocean'];
+const BOARD_THEMES = ['white', 'blueberry', 'sage', 'cloud', 'notebook', 'pixel', 'glass', 'pop', 'gryffindor', 'christmas', 'bear', 'candy', 'ocean'];
 
 function applyBoardTheme() {
     const saved = extension_settings.objective?.boardTheme;
-    const theme = BOARD_THEMES.includes(saved) ? saved : 'cloud';
+    const theme = BOARD_THEMES.includes(saved) ? saved : 'white';
     $('#objective-quest-board').attr('data-qb-theme', theme);
     $('#objective-board-theme').val(theme);
 }
 
 function onBoardThemeInput() {
     const theme = String($('#objective-board-theme').val());
-    extension_settings.objective.boardTheme = BOARD_THEMES.includes(theme) ? theme : 'cloud';
+    extension_settings.objective.boardTheme = BOARD_THEMES.includes(theme) ? theme : 'white';
     saveSettingsDebounced();
     applyBoardTheme();
 }

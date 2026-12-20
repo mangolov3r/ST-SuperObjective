@@ -2568,6 +2568,213 @@
     }
 }
 
+/* =========================================================
+   테마 11~13 · 단정한 기본 3종 — 화이트(기본) / 블루베리 / 세이지
+   채도를 낮추고 모서리는 적당히 둥글게, 장식 없이 깔끔하게.
+   (모양은 공통, 색만 테마별로 달라요)
+   ========================================================= */
+.objective-board[data-qb-theme='white'],
+.objective-board[data-qb-theme='blueberry'],
+.objective-board[data-qb-theme='sage'] {
+    --c-knob-on: #ffffff;
+    --bg-opt: #ffffff;
+
+    --bd-w: 1px;
+    --bd-style: solid;
+    --r-board: 22px;
+    --r-panel: 16px;
+    --r-row: 12px;
+    --r-field: 12px;
+    --r-btn: 10px;
+    --r-check: 50%;
+    --r-tool: 8px;
+    --r-ribbon: 8px;
+
+    --xp-h: 8px;
+    --xp-r: 999px;
+    --bullet: '•';
+}
+
+.objective-board[data-qb-theme='white'] .qb-header,
+.objective-board[data-qb-theme='blueberry'] .qb-header,
+.objective-board[data-qb-theme='sage'] .qb-header {
+    border-bottom: 1px solid var(--c-line);
+}
+
+.objective-board[data-qb-theme='white'] .qb-preview-note,
+.objective-board[data-qb-theme='blueberry'] .qb-preview-note,
+.objective-board[data-qb-theme='sage'] .qb-preview-note,
+.objective-board[data-qb-theme='white'] .qb-suggest,
+.objective-board[data-qb-theme='blueberry'] .qb-suggest,
+.objective-board[data-qb-theme='sage'] .qb-suggest {
+    border: 1px solid var(--c-line);
+}
+
+.objective-board[data-qb-theme='white'] .qb-title,
+.objective-board[data-qb-theme='blueberry'] .qb-title,
+.objective-board[data-qb-theme='sage'] .qb-title {
+    font-weight: 700;
+}
+
+.objective-board[data-qb-theme='white'] .qb-ribbon,
+.objective-board[data-qb-theme='blueberry'] .qb-ribbon,
+.objective-board[data-qb-theme='sage'] .qb-ribbon {
+    font-weight: 700;
+}
+
+/* ----- 화이트 (기본) ----- */
+.objective-board[data-qb-theme='white'] {
+    --c-text: #34343b;
+    --c-mute: #73737d;
+    --c-sub: #4c4c55;
+    --c-placeholder: #a1a1aa;
+    --c-accent: #8c96aa;
+    --c-accent-ink: #566175;
+    --c-accent-soft: #f3f4f7;
+    --c-on-accent: #1f2633;
+    --c-line: #ebebee;
+    --c-line-strong: #dcdce1;
+    --c-btn-line: #dfdfe5;
+    --c-btn-text: #494954;
+    --c-primary-line: #8c96aa;
+    --c-done: #8fc5a9;
+    --c-on-done: #1b4733;
+    --c-done-ink: #3f8a68;
+    --c-done-soft: #f1f8f4;
+    --c-done-line: #d0e6da;
+    --c-danger-ink: #b25a5a;
+    --c-danger-soft: #fbf2f2;
+    --c-danger-line: #efd2d2;
+    --c-ribbon-bg: #eceef2;
+    --c-ribbon-text: #566175;
+
+    --bg-board: linear-gradient(180deg, #fcfcfd 0%, #f5f5f7 100%);
+    --bg-panel: #ffffff;
+    --bg-row: #ffffff;
+    --bg-row-hover: #f8f8fa;
+    --bg-row-done: var(--c-done-soft);
+    --bg-current: linear-gradient(90deg, #eef0f5, #ffffff);
+    --bg-banner: #f3f4f7;
+    --bg-field: #fafafb;
+    --bg-btn: #f4f4f6;
+    --bg-btn-hover: #eaeaee;
+    --bg-primary: linear-gradient(180deg, #a9b2c3, #8c96aa);
+    --bg-tools: #f1f1f4;
+
+    --sh-board: 0 6px 22px rgba(40, 40, 55, 0.1);
+    --sh-panel: 0 1px 3px rgba(40, 40, 55, 0.06);
+    --sh-row: none;
+    --sh-btn: 0 1px 0 #e3e3e8;
+    --sh-current: 0 0 0 2px rgba(140, 150, 170, 0.3);
+
+    --xp-track: #efeff2;
+    --xp-bd: 1px solid #e6e6ea;
+    --xp-fill: linear-gradient(90deg, #b7bfcd, #8c96aa);
+    --xp-fill-done: linear-gradient(90deg, #a9d6bf, #8fc5a9);
+}
+
+/* ----- 블루베리 ----- */
+.objective-board[data-qb-theme='blueberry'] {
+    --c-text: #343a56;
+    --c-mute: #6b7190;
+    --c-sub: #4a5072;
+    --c-placeholder: #9a9fba;
+    --c-accent: #8f9ad4;
+    --c-accent-ink: #525d9c;
+    --c-accent-soft: #eff1fa;
+    --c-on-accent: #232a52;
+    --c-line: #e0e3f3;
+    --c-line-strong: #cdd2ec;
+    --c-btn-line: #d0d5ee;
+    --c-btn-text: #414a85;
+    --c-primary-line: #8f9ad4;
+    --c-done: #86c5a8;
+    --c-on-done: #173f2d;
+    --c-done-ink: #3a8564;
+    --c-done-soft: #eff8f3;
+    --c-done-line: #cbe6d9;
+    --c-danger-ink: #b25b73;
+    --c-danger-soft: #fbf0f3;
+    --c-danger-line: #efcdd7;
+    --c-ribbon-bg: #e6e9f8;
+    --c-ribbon-text: #4e5aa3;
+
+    --bg-board: linear-gradient(180deg, #f6f7fc 0%, #eceffa 100%);
+    --bg-panel: #fdfdff;
+    --bg-row: #ffffff;
+    --bg-row-hover: #f5f6fc;
+    --bg-row-done: var(--c-done-soft);
+    --bg-current: linear-gradient(90deg, #e8ebfa, #ffffff);
+    --bg-banner: #eff1fa;
+    --bg-field: #f8f9fe;
+    --bg-btn: #eef0fb;
+    --bg-btn-hover: #e2e6f8;
+    --bg-primary: linear-gradient(180deg, #abb4e2, #8f9ad4);
+    --bg-tools: #eceffa;
+
+    --sh-board: 0 6px 22px rgba(80, 92, 160, 0.14);
+    --sh-panel: 0 1px 3px rgba(80, 92, 160, 0.08);
+    --sh-row: none;
+    --sh-btn: 0 1px 0 #d9ddf3;
+    --sh-current: 0 0 0 2px rgba(143, 154, 212, 0.32);
+
+    --xp-track: #eceffa;
+    --xp-bd: 1px solid #dfe3f4;
+    --xp-fill: linear-gradient(90deg, #b3bbe6, #8f9ad4);
+    --xp-fill-done: linear-gradient(90deg, #a6d9c2, #86c5a8);
+}
+
+/* ----- 세이지 ----- */
+.objective-board[data-qb-theme='sage'] {
+    --c-text: #36423b;
+    --c-mute: #69786e;
+    --c-sub: #4a584f;
+    --c-placeholder: #97a59b;
+    --c-accent: #8fb09a;
+    --c-accent-ink: #4a7058;
+    --c-accent-soft: #eff5f0;
+    --c-on-accent: #1c3326;
+    --c-line: #e1eae2;
+    --c-line-strong: #cedbd1;
+    --c-btn-line: #cddcd2;
+    --c-btn-text: #3f5a48;
+    --c-primary-line: #8fb09a;
+    --c-done: #e0c58f;
+    --c-on-done: #54410f;
+    --c-done-ink: #8a6a22;
+    --c-done-soft: #faf5e8;
+    --c-done-line: #ecdcb4;
+    --c-danger-ink: #b25f55;
+    --c-danger-soft: #fbf1ef;
+    --c-danger-line: #efd1cc;
+    --c-ribbon-bg: #e4eee6;
+    --c-ribbon-text: #4a7058;
+
+    --bg-board: linear-gradient(180deg, #f7faf6 0%, #edf3ee 100%);
+    --bg-panel: #fcfdfb;
+    --bg-row: #ffffff;
+    --bg-row-hover: #f4f8f4;
+    --bg-row-done: var(--c-done-soft);
+    --bg-current: linear-gradient(90deg, #e6efe8, #ffffff);
+    --bg-banner: #eff5f0;
+    --bg-field: #f7faf7;
+    --bg-btn: #edf3ee;
+    --bg-btn-hover: #e1ebe3;
+    --bg-primary: linear-gradient(180deg, #a9c6b3, #8fb09a);
+    --bg-tools: #eaf1ec;
+
+    --sh-board: 0 6px 22px rgba(70, 100, 80, 0.13);
+    --sh-panel: 0 1px 3px rgba(70, 100, 80, 0.08);
+    --sh-row: none;
+    --sh-btn: 0 1px 0 #d8e4db;
+    --sh-current: 0 0 0 2px rgba(143, 176, 154, 0.35);
+
+    --xp-track: #ebf2ec;
+    --xp-bd: 1px solid #dde8df;
+    --xp-fill: linear-gradient(90deg, #b2cdbb, #8fb09a);
+    --xp-fill-done: linear-gradient(90deg, #ecd8a8, #e0c58f);
+}
+
 /* ---------- 작은 화면 · 동작 줄이기 ---------- */
 @media (max-width: 600px) {
     .objective-board {
