@@ -4298,8 +4298,11 @@ async function suggestObjectives(reroll = false) {
                 ? `\n\n이 이야기에서 이미 완료한 메인 목표(지난 에피소드)는 다음과 같습니다:\n${past.map(x => `- ${x}`).join('\n')}\n이번에는 다음 에피소드를 이끌 새로운 장기 메인 목표를 제안하세요. 지금까지의 이야기 전개와 현재 상황을 이어받되, 완료한 목표와 분명히 다른 새로운 큰 줄거리여야 하며, 완료한 목표를 반복하거나 단순히 이어서 연장하지 마세요.`
                 : `\n\nThe following main objectives have ALREADY been completed in this story (previous episodes):\n${past.map(x => `- ${x}`).join('\n')}\nThis time, propose NEW long-term main objectives that could drive the next episode. Build on how the story has developed and its current situation, but each must be a clearly different new story arc; do not repeat the completed objectives or merely extend them.`)
             : '';
+        // 입력창에 적은 진행 방향 · 지시사항은 3개 추천 모두에 반영하게 해요.
         const hint = hintText
-            ? (useKorean ? `\n\n사용자가 적어 둔 대략적인 아이디어(참고만 하세요): "${hintText}"` : `\n\nThe user's rough idea (use only as a hint): "${hintText}"`)
+            ? (useKorean
+                ? `\n\n사용자가 입력한 진행 방향 · 지시사항: \"${hintText}\"\n추천하는 메인 목표 3개 모두 이 방향과 지시사항을 반영하세요. 지시사항과 충돌하는 내용은 제안하지 말고, 서로 다른 방식으로 이 방향을 구체화하세요.`
+                : `\n\nThe user's requested direction and instructions: \"${hintText}\"\nAll 3 suggested main objectives must reflect this direction and follow these instructions. Do not propose anything that conflicts with them; instead, give three different ways of making this direction concrete.`)
             : '';
         const avoid = reroll && objectiveSuggestions.length > 0
             ? (useKorean
@@ -4367,7 +4370,7 @@ function updateQuestBanner() {
     const awaitingNewGoal = atRoot && total === 0 && !koKey(currentObjective?.description) && getArchive().length > 0;
     $('#objective-text').attr('placeholder', awaitingNewGoal
         ? '새로운 장기 목표를 적어 보세요. 막막하면 아래 "목표 추천받기"를 눌러 보세요. 지난 메인 퀘스트는 아카이브에 보관돼 있어요.'
-        : '원하는 최종 목표나 큰 줄기를 적어 보세요. 막막하면 아래 "목표 추천받기"를 눌러 보세요. AI가 세부 목표를 순서대로 따라가며 이야기를 진행해요.');
+        : '원하는 최종 목표나 큰 줄기를 적어 보세요. 진행 방향이나 지시사항만 적고 아래 "목표 추천받기"를 눌러도 반영해서 추천해요.');
     if (total === 0) {
         state = 'empty';
         tag = awaitingNewGoal ? '새 목표' : '대기';
