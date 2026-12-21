@@ -200,6 +200,16 @@ function isLeanMode() {
     return extension_settings.objective?.leanMode !== false;
 }
 
+// 목표 완료 확인에도 예정 목표를 함께 확인할지 (기본 켜짐). 예정 목표를 프롬프트에 포함하는 설정이 켜져 있을 때만 쓰여요.
+function isCheckUpcomingOn() {
+    return extension_settings.objective?.checkUpcoming !== false;
+}
+
+function onCheckUpcomingInput() {
+    extension_settings.objective.checkUpcoming = Boolean($('#objective-check-upcoming').prop('checked'));
+    saveSettingsDebounced();
+}
+
 function onLeanModeInput() {
     extension_settings.objective.leanMode = Boolean($('#objective-lean-mode').prop('checked'));
     saveSettingsDebounced();
@@ -780,7 +790,33 @@ async function markTaskCompleted() {
 // 완료 판정을 덜 엄격하게 만드는 지시문. 저장된 프롬프트와 관계없이 판정 때마다 뒤에 붙여요.
 const CHECK_LENIENT_DIRECTIVE = '\n\n[Judging guideline] Be lenient. Answer true if the key outcome of the task has clearly happened or has been substantially achieved in the recent messages, even if minor details, the exact wording, or some parts of the task are not fully covered. Answer false only if the task has clearly not happened yet or has barely begun. Your response must be exactly one word: true or false.';
 
-function buildCheckPrompt() {
+// 완료 확인에 함께 넣을 예정 목표들. 예정 목표 포함 설정과 같은 목록(같은 개수)을 순서대로 써요.
+// 지속 기간(최소 메시지 수)이 아직 안 찬 목표를 만나면 거기서 멈춰요. (아직 진행 전이라 완료할 수 없어요)
+function getUpcomingTasksForCheck() {
+    if (!$('#objective-show-upcoming').prop('checked') || !isCheckUpcomingOn()) {
+        return [];
+    }
+    updateUpcomingTasks();
+    const result = [];
+    for (const item of upcomingTasks) {
+        let task = null;
+        try {
+            task = getTaskById(item.id);
+        } catch {
+            task = null;
+        }
+        if (!task || task.completed || task.children.length > 0) {
+            continue;
+        }
+        if (task.duration > 0 && task.elapsedMessages < task.duration) {
+            break;
+        }
+        result.push(task);
+    }
+    return result;
+}
+
+function buildCheckPrompt(extraTasks = []) {
     // {{task}}를 반드시 현재 목표 내용으로 채워요. (토큰 절약 모드와 별도 API 호출에는 주입된 현재 목표가 포함되지 않아서,
     // 채워지지 않으면 AI는 무엇이 완료됐는지 판단할 수 없어요)
     const description = currentTask?.description ?? '';
@@ -788,7 +824,40 @@ function buildCheckPrompt() {
     if (description && !prompt.includes(description)) {
         prompt += `\n\nTask to judge: [${description}]`;
     }
-    return prompt + CHECK_LENIENT_DIRECTIVE;
+    if (extraTasks.length === 0) {
+        return prompt + CHECK_LENIENT_DIRECTIVE;
+    }
+    const lenient = CHECK_LENIENT_DIRECTIVE.replace(/ Your response must be exactly one word: true or false\.$/, '');
+    const all = [currentTask, ...extraTasks];
+    const list = all.map((task, index) => `${index + 1}. [${task.description}]`).join('\n');
+    const example = all.map((_, index) => `${index + 1}: ${index === 0 ? 'true' : 'false'}`).join('\n');
+    return prompt + lenient
+        + `\n\n[Multiple tasks] Judge each of the following tasks separately, in order. Task 1 is the task above. The others are upcoming tasks that come after it. Apply the same standard to every task.\n${list}`
+        + `\nFor this check, IGNORE any earlier instruction to answer with only one word. Reply with exactly ${all.length} lines, one per task, in this format and nothing else (example):\n${example}`
+        + `\nAn upcoming task is true only if its own key outcome has clearly happened in the recent messages, not merely because an earlier task happened.`;
+}
+
+// 번호가 붙은 줄("1: true")을 읽어요. 한 단어(true/false)만 왔다면 현재 목표의 답으로 봐요. 못 읽으면 null.
+function parseMultiCheckAnswer(text, count) {
+    const cleaned = String(text ?? '').toLowerCase().replace(/<think>[\s\S]*?<\/think>/g, '');
+    const flags = new Array(count).fill(false);
+    let found = false;
+    for (const match of cleaned.matchAll(/(?:^|\n)[\s*_#>-]*(?:task\s*)?(\d+)\s*[:.)\-]?\s*[*_\s]*(true|false)\b/g)) {
+        const index = Number(match[1]) - 1;
+        if (index >= 0 && index < count) {
+            flags[index] = match[2] === 'true';
+            found = true;
+        }
+    }
+    if (found) {
+        return flags;
+    }
+    const single = parseCheckAnswer(cleaned);
+    if (single !== null && /^[\W_]*(true|false)[\W_]*$/.test(cleaned.trim())) {
+        flags[0] = single;
+        return flags;
+    }
+    return null;
 }
 
 // 응답에서 true / false를 읽어요. 생각 과정이 앞에 붙어도 마지막 판정을 써요. 못 읽으면 null.
@@ -865,7 +934,8 @@ async function checkTaskCompleted() {
 
     // At this point either there's no duration requirement or the requirement has been met
     // Generate the prompt and get response
-    const prompt = buildCheckPrompt();
+    const extraTasks = getUpcomingTasksForCheck();
+    const prompt = buildCheckPrompt(extraTasks);
     const taskResponse = String(await objectiveGenerate(prompt, { task: 'check' }) ?? '');
 
     // Clear the "checking" toast
@@ -873,6 +943,38 @@ async function checkTaskCompleted() {
 
     // Reset check counter for next time
     checkCounter = Number($('#objective-check-frequency').val());
+
+    // 예정 목표도 함께 확인했다면: 현재 목표부터 순서대로, 이어서 달성된 목표까지 완료해요
+    if (extraTasks.length > 0) {
+        const flags = parseMultiCheckAnswer(taskResponse, extraTasks.length + 1);
+        if (flags === null) {
+            console.warn(`checkTaskCompleted (multi) response could not be read. taskResponse: ${taskResponse}`);
+            toastr.warning('AI 응답을 읽지 못해 완료 여부를 알 수 없었어요', '목표 확인');
+            setCurrentTask(taskId);
+            return String(false);
+        }
+        if (!flags[0]) {
+            if (flags.slice(1).some(Boolean)) {
+                toastr.info('예정 목표가 달성된 것 같지만 현재 목표가 아직 미완료라서 완료하지 않았어요', '목표 미완료');
+            } else {
+                toastr.info(`목표 "${currentTask.description}"은(는) 아직 완료되지 않았어요`, '목표 미완료');
+            }
+            setCurrentTask(taskId);
+            return String(false);
+        }
+        const doneList = [currentTask, ...extraTasks.filter((_, index) => {
+            // 앞에서부터 끊기지 않고 이어서 달성된 목표만 완료해요
+            return flags.slice(1, index + 2).every(Boolean);
+        })];
+        const doneDescriptions = doneList.map(task => task.description);
+        for (const task of doneList) {
+            task.completeTask();
+        }
+        toastr.success(doneDescriptions.length === 1
+            ? `목표 "${doneDescriptions[0]}" 완료!`
+            : `목표 ${doneDescriptions.length}개 완료! ${doneDescriptions.map(text => `"${text}"`).join(', ')}`, '목표 완료');
+        return String(true);
+    }
 
     // Check response if task complete
     const answer = parseCheckAnswer(taskResponse);
@@ -2689,6 +2791,7 @@ function loadSettings() {
     $('#objective-suggest-translate').prop('checked', isSuggestTranslateOn());
     $('#objective-api-context').val(extension_settings.objective?.apiContextMessages || 10);
     $('#objective-lean-mode').prop('checked', isLeanMode());
+    $('#objective-check-upcoming').prop('checked', isCheckUpcomingOn());
     refreshApiTaskCheckboxes();
     refreshApiProfileSelect();
 
@@ -4006,6 +4109,7 @@ jQuery(async () => {
     $(document).on('change', '.objective-api-task', onApiTaskInput);
     $(document).on('input', '#objective-api-context', onApiContextInput);
     $(document).on('change', '#objective-lean-mode', onLeanModeInput);
+    $(document).on('change', '#objective-check-upcoming', onCheckUpcomingInput);
     $(document).on('click', '#objective-api-refresh', refreshApiProfileSelect);
     $(document).on('click', '#objective-add-qr', addStatusQuickReply);
 
