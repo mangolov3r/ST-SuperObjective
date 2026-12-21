@@ -690,6 +690,53 @@ async function generateTasks(target = currentObjective) {
 }
 
 // Generate additional tasks without clearing existing ones
+// ----- 추가 생성 시 기존 목표 제외 (ko.16.6) -----
+function normalizeGoalText(text) {
+    return String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// 글자 두 개씩 묶어 비교하는 유사도(0~1). 한국어와 영어 모두에 쓸 수 있어요.
+function goalSimilarity(a, b) {
+    const x = a.replace(/\s/g, '');
+    const y = b.replace(/\s/g, '');
+    if (x.length < 2 || y.length < 2) {
+        return x === y ? 1 : 0;
+    }
+    const counts = new Map();
+    for (let i = 0; i < x.length - 1; i++) {
+        const pair = x.slice(i, i + 2);
+        counts.set(pair, (counts.get(pair) ?? 0) + 1);
+    }
+    let overlap = 0;
+    for (let i = 0; i < y.length - 1; i++) {
+        const pair = y.slice(i, i + 2);
+        const left = counts.get(pair) ?? 0;
+        if (left > 0) {
+            counts.set(pair, left - 1);
+            overlap++;
+        }
+    }
+    return (2 * overlap) / ((x.length - 1) + (y.length - 1));
+}
+
+// 기존 목표와 같거나 거의 같은 문장이면 true. (다른 내용인데 단어만 겹치는 경우는 남겨 두도록 기준을 높게 잡았어요)
+function isDuplicateGoal(text, existingTexts) {
+    const normalized = normalizeGoalText(text);
+    if (!normalized) {
+        return true;
+    }
+    return existingTexts.some(existing => {
+        const other = normalizeGoalText(existing);
+        return other === normalized || goalSimilarity(normalized, other) >= 0.9;
+    });
+}
+
+function exclusionDirective(useKorean) {
+    return useKorean
+        ? '\n\n[중복 금지] 위의 기존 목록에 있는 항목은 하나도 다시 쓰지 마세요. 표현만 바꾸거나, 쪼개거나, 요약한 것도 안 돼요. 새 항목은 모두 기존 항목과 뚜렷이 다른 새 사건이어야 해요.'
+        : '\n\n[No duplicates] Do not write any item from the existing list above again, not even reworded, split, or summarized. Every new item must be a clearly different new event.';
+}
+
 async function generateAdditionalTasks(target = currentObjective) {
     // If there are no existing tasks, just use the regular generate function
     if (!target || target.children.length === 0) {
@@ -702,13 +749,21 @@ async function generateAdditionalTasks(target = currentObjective) {
 
     // Use the additionalTasks prompt with the existing tasks inserted
     let additionalPrompt = objectivePrompts.additionalTasks || defaultPrompts.additionalTasks;
-    additionalPrompt = additionalPrompt.replace(/{{existingTasks}}/gi, existingTasksText);
+    const promptUsesKorean = /[가-힣]/.test(additionalPrompt);
+    if (!/{{existingTasks}}/i.test(additionalPrompt)) {
+        // 저장해 둔 프롬프트에 기존 목록 자리({{existingTasks}})가 없어도 기존 목표를 꼭 알려 줘요
+        additionalPrompt += promptUsesKorean
+            ? '\n\n이미 만들어진 세부 목표:\n{{existingTasks}}'
+            : '\n\nTasks that have already been created:\n{{existingTasks}}';
+    }
+    additionalPrompt = additionalPrompt.replace(/{{existingTasks}}/gi, () => existingTasksText);
 
     // Make sure objective is replaced before calling substituteParamsPrompts
     additionalPrompt = additionalPrompt.replace(/{{objective}}/gi, target?.description ?? '');
 
     additionalPrompt = substituteParamsPrompts(additionalPrompt, false)
-        + goalLengthDirective('task', /[가-힣]/.test(objectivePrompts?.additionalTasks ?? ''), target);
+        + exclusionDirective(promptUsesKorean)
+        + goalLengthDirective('task', promptUsesKorean, target);
 
     console.log('Generating additional tasks for objective');
     toastr.info('추가 목표를 생성하고 있어요', '잠시만 기다려 주세요...');
@@ -724,10 +779,18 @@ async function generateAdditionalTasks(target = currentObjective) {
     // Track the first new task we add
     let firstNewTask = null;
 
-    // Add new tasks to the existing list
+    // Add new tasks to the existing list (기존 목표와 겹치는 것은 코드에서도 걸러내요)
+    const knownTexts = target.children.map(child => child.description);
+    let skippedDuplicates = 0;
     for (const task of taskResponse.split('\n').map(x => x.trim())) {
         if (task.match(numberedListPattern) != null) {
-            const newTask = target.addTask(task.replace(numberedListPattern, '').trim());
+            const description = task.replace(numberedListPattern, '').trim();
+            if (isDuplicateGoal(description, knownTexts)) {
+                skippedDuplicates++;
+                continue;
+            }
+            knownTexts.push(description);
+            const newTask = target.addTask(description);
             if (!firstNewTask) {
                 firstNewTask = newTask;
             }
@@ -754,7 +817,11 @@ async function generateAdditionalTasks(target = currentObjective) {
     }
 
     console.info(`Generated ${newTaskCount} additional tasks for objective: '${target.description}'`);
-    toastr.success(`추가 목표 ${newTaskCount}개를 만들었어요`, '완료!');
+    if (newTaskCount === 0) {
+        toastr.info(skippedDuplicates > 0 ? `기존 목표와 겹치는 ${skippedDuplicates}개만 나와서 추가하지 않았어요. 다시 눌러 보세요` : '추가할 목표를 받아오지 못했어요', '추가 목표');
+    } else {
+        toastr.success(`추가 목표 ${newTaskCount}개를 만들었어요${skippedDuplicates > 0 ? ` (중복 ${skippedDuplicates}개 제외)` : ''}`, '완료!');
+    }
 }
 
 async function markTaskCompleted() {
