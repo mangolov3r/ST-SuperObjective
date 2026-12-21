@@ -379,7 +379,7 @@ function substituteParamsPrompts(content, substituteGlobal) {
 
 // Call Quiet Generate to create task list using character context, then convert to tasks. Should not be called much.
 // ----- 목표 문장 길이 (짧게 / 중간 / 길게) -----
-// ----- 생성 개수 · 장르/분위기 (ko.16.4) -----
+// ----- 생성 개수 · 장르/분위기 (ko.3.4) -----
 const GOAL_COUNTS = {
     short: { min: 3, max: 5, label: '짧게' },
     medium: { min: 6, max: 8, label: '보통' },
@@ -493,9 +493,12 @@ function getGoalLength() {
     return GOAL_LENGTHS.includes(saved) ? saved : 'short';
 }
 
-// ----- 3단계 목표 구조 (ko.16) -----
+// ----- 3단계 목표 구조 (ko.3.0) -----
 // 깊이 0 = 메인 목표(장기, 6개월 이상) / 깊이 1 = 중기 목표(1주~3개월) / 깊이 2 이상 = 단기 목표(하루·시간 단위)
 function getObjectiveDepth(task) {
+    if (renderDepthMap && task && renderDepthMap.has(task.id)) {
+        return renderDepthMap.get(task.id);
+    }
     let depth = 0;
     let node = task;
     for (let guard = 0; node && node.parentId !== '' && guard < 50; guard++) {
@@ -534,13 +537,39 @@ function buildGoalContext(task, useKorean) {
     return parts.join(useKorean ? ' / ' : ' / ');
 }
 
-// ----- 갈래 접기/펴기 (ko.16.2) -----
-function getAllDescendants(node) {
-    const result = [];
+// ----- 갈래 접기/펴기 (ko.3.2) -----
+function getAllDescendants(node, result = []) {
+    // 결과 배열을 하나만 만들어 이어 붙여요. (spread로 배열을 계속 새로 만들지 않아요)
     for (const child of node?.children ?? []) {
-        result.push(child, ...getAllDescendants(child));
+        result.push(child);
+        getAllDescendants(child, result);
     }
     return result;
+}
+
+// ----- 보드를 그리는 동안만 쓰는 임시 캐시 (퀘스트 보드 열기 최적화) -----
+// 목표 하나를 그릴 때마다 트리 전체를 다시 훑지 않도록, 한 번 계산한 값을 그리는 동안만 재사용해요.
+let renderDepthMap = null;       // 목표 id -> 깊이
+let renderDefaultExpanded = null; // 직접 접고 펴기 전의 기본 펼침 id 집합
+let koRenderSuspended = false;   // 목록을 그리는 중에는 번역 칸을 한 번만 갱신해요
+
+function beginRenderCache() {
+    renderDepthMap = new Map();
+    const walk = (node, depth) => {
+        renderDepthMap.set(node.id, depth);
+        for (const child of node.children) {
+            walk(child, depth + 1);
+        }
+    };
+    if (taskTree) {
+        walk(taskTree, 0);
+    }
+    renderDefaultExpanded = null;
+}
+
+function endRenderCache() {
+    renderDepthMap = null;
+    renderDefaultExpanded = null;
 }
 
 // 아직 직접 펴고 접은 적이 없을 때: 진행 중인 목표가 들어 있는 갈래만 펼쳐 둬요.
@@ -558,7 +587,18 @@ function getDefaultExpandedIds() {
 }
 
 function isTaskExpanded(task) {
-    return expandedTaskIds === null ? getDefaultExpandedIds().has(task.id) : expandedTaskIds.has(task.id);
+    if (expandedTaskIds !== null) {
+        return expandedTaskIds.has(task.id);
+    }
+    // 목록을 그리는 중에는 기본 펼침 목록을 한 번만 계산해서 재사용해요.
+    if (renderDefaultExpanded) {
+        return renderDefaultExpanded.has(task.id);
+    }
+    if (renderDepthMap) {
+        renderDefaultExpanded = getDefaultExpandedIds();
+        return renderDefaultExpanded.has(task.id);
+    }
+    return getDefaultExpandedIds().has(task.id);
 }
 
 function setTaskExpanded(task, expanded) {
@@ -690,7 +730,7 @@ async function generateTasks(target = currentObjective) {
 }
 
 // Generate additional tasks without clearing existing ones
-// ----- 추가 생성 시 기존 목표 제외 (ko.16.6) -----
+// ----- 추가 생성 시 기존 목표 제외 (ko.3.6) -----
 function normalizeGoalText(text) {
     return String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 }
@@ -1244,13 +1284,12 @@ function setCurrentTask(taskId = null, skipSave = false) {
         }
 
         // Always update UI
-        // Remove highlights from all tasks
-        $('.objective-task').removeClass('objective-task-highlight');
-        $('.objective-task').css({ 'border-color': '', 'border-width': '' });
+        // Remove highlights from all tasks (하이라이트가 켜진 것만 찾아서 꺼요)
+        $('.objective-task-highlight').removeClass('objective-task-highlight').closest('.objective-task-item').removeClass('is-current');
 
         // Highlight only the current task with the new class
         if (currentTask.descriptionSpan) {
-            currentTask.descriptionSpan.addClass('objective-task-highlight');
+            currentTask.descriptionSpan.addClass('objective-task-highlight').closest('.objective-task-item').addClass('is-current');
         }
     } else {
         context.setExtensionPrompt(MODULE_NAME, '', extension_prompt_types.NONE, 0);
@@ -1414,6 +1453,7 @@ class ObjectiveTask {
     }
 
     // Add a single task to the UI and attach event listeners for user edits
+    // container: 선택자 문자열 또는 jQuery 객체. 화면 밖에서 만든 요소를 넘기면 한 번에 붙일 수 있어요.
     addUiElement(container = '#objective-tasks') {
         // Use template string, assign ids to elements for later reference
         const template = `
@@ -1444,17 +1484,18 @@ class ObjectiveTask {
         </div>
         `;
 
-        // Add the filled out template
-        $(container).append(template);
+        // 먼저 화면 밖에서 요소를 만들고, 필요한 부분은 이 요소 안에서만 찾아요. (문서 전체를 매번 뒤지지 않아요)
+        const item = $(template.trim());
+        const part = (name) => item.find(`#objective-task-${name}-${this.id}`);
 
-        this.completedCheckbox = $(`#objective-task-complete-${this.id}`);
-        this.descriptionSpan = $(`#objective-task-description-${this.id}`);
-        this.addButton = $(`#objective-task-add-${this.id}`);
-        this.deleteButton = $(`#objective-task-delete-${this.id}`);
-        this.taskHtml = $(`#objective-task-label-${this.id}`);
-        this.branchButton = $(`#objective-task-add-branch-${this.id}`);
-        this.dragHandle = $(`#objective-task-drag-${this.id}`);
-        this.durationButton = $(`#objective-task-duration-${this.id}`);
+        this.completedCheckbox = part('complete');
+        this.descriptionSpan = part('description');
+        this.addButton = part('add');
+        this.deleteButton = part('delete');
+        this.taskHtml = part('label');
+        this.branchButton = part('add-branch');
+        this.dragHandle = part('drag');
+        this.durationButton = part('duration');
 
         // Handle sub-task forking style
         if (this.children.length > 0) {
@@ -1479,24 +1520,31 @@ class ObjectiveTask {
         }
 
         // Add event listeners and set properties
-        $(`#objective-task-complete-${this.id}`).prop('checked', this.completed);
-        $(`#objective-task-complete-${this.id}`).on('click', () => (this.onCompleteClick()));
-        $(`#objective-task-description-${this.id}`).on('click', () => openTaskEditor(this.id));
-        $(`#objective-task-edit-${this.id}`).on('click', () => openTaskEditor(this.id));
-        $(`#objective-task-delete-${this.id}`).on('click', () => (this.onDeleteClick()));
-        $(`#objective-task-add-${this.id}`).on('click', () => (this.onAddClick()));
+        this.completedCheckbox.prop('checked', this.completed);
+        this.completedCheckbox.on('click', () => (this.onCompleteClick()));
+        this.descriptionSpan.on('click', () => openTaskEditor(this.id));
+        part('edit').on('click', () => openTaskEditor(this.id));
+        this.deleteButton.on('click', () => (this.onDeleteClick()));
+        this.addButton.on('click', () => (this.onAddClick()));
         this.branchButton.on('click', () => (this.onBranchClick()));
         this.durationButton.on('click', () => (this.onDurationClick()));
 
         // If this is the current task, highlight it
         if (currentTask && currentTask.id === this.id) {
             this.descriptionSpan.addClass('objective-task-highlight');
+            item.addClass('is-current');
         }
 
         // 하위 목표는 같은 방식으로 이 목표 아래 목록에 그려요 (접혀 있어도 미리 그려 두고 숨겨요)
-        for (const child of this.children) {
-            child.addUiElement(`#objective-task-sublist-${this.id}`);
+        if (this.children.length > 0) {
+            const sublist = item.find(`#objective-task-sublist-${this.id}`);
+            for (const child of this.children) {
+                child.addUiElement(sublist);
+            }
         }
+
+        // 다 만든 요소를 한 번에 붙여요
+        $(container).append(item);
     }
 
     // 갈래 버튼: 다른 화면으로 들어가지 않고, 이 목표 아래 하위 목표 목록을 접었다 펴요.
@@ -2315,7 +2363,19 @@ globalThis.debugObjectiveExtension = debugObjectiveExtension;
 
 
 // Populate UI task list
+// 목록을 그리는 동안은 번역 칸 갱신을 미루고, 다 그린 뒤에 한 번만 해요. (보드 열기 최적화)
 function updateUiTaskList() {
+    koRenderSuspended = true;
+    try {
+        updateUiTaskListCore();
+    } finally {
+        koRenderSuspended = false;
+    }
+    refreshKoView();
+    restoreActiveEditor();
+}
+
+function updateUiTaskListCore() {
     // Clear existing task list
     $('#objective-tasks').empty();
 
@@ -2348,15 +2408,25 @@ function updateUiTaskList() {
         // 남은 퀘스트를 먼저, 완료한 퀘스트는 구분선 아래로 보여줘요. (표시 순서만 바뀌고 저장된 순서는 그대로예요)
         const remaining = currentObjective.children.filter(task => !task.completed);
         const finished = currentObjective.children.filter(task => task.completed);
-        for (const task of remaining) {
-            task.addUiElement();
-        }
-        if (finished.length > 0) {
-            $('#objective-tasks').append(`<div class="qb-done-divider"><span>완료한 퀘스트 ${finished.length}</span></div>`);
-            for (const task of finished) {
-                task.addUiElement();
+
+        // 목록 전체를 화면 밖에서 먼저 만들고, 마지막에 한 번에 붙여요. (그리는 동안만 깊이 · 펼침 값을 재사용)
+        const listEl = $('#objective-tasks');
+        const fragment = $('<div></div>');
+        beginRenderCache();
+        try {
+            for (const task of remaining) {
+                task.addUiElement(fragment);
             }
+            if (finished.length > 0) {
+                fragment.append(`<div class="qb-done-divider"><span>완료한 퀘스트 ${finished.length}</span></div>`);
+                for (const task of finished) {
+                    task.addUiElement(fragment);
+                }
+            }
+        } finally {
+            endRenderCache();
         }
+        listEl.append(fragment.children());
 
         // Find the first incomplete task in the current objective's children
         const firstIncompleteTask = currentObjective.children.find(task => !task.completed);
@@ -2388,8 +2458,6 @@ function updateUiTaskList() {
     // Update the progress bar
     updateProgressBar();
     updateQuestBanner();
-    refreshKoView();
-    restoreActiveEditor();
 }
 
 // 목록 하나(메인 목록 또는 한 목표의 하위 목록)를 드래그로 정렬할 수 있게 해요
@@ -2433,15 +2501,21 @@ function bindSortable(container, getParent) {
     }).disableSelection();
 }
 
+// 하위 목록의 드래그 정렬은 처음 만질 때 한 번만 켜요. (보드를 열 때 목록마다 켜면 느려져요)
+function ensureSubSortable() {
+    if (!$.fn.sortable || this.classList.contains('ui-sortable')) {
+        return;
+    }
+    const taskId = Number(this.id.replace('objective-task-sublist-', ''));
+    bindSortable($(this), () => getTaskById(taskId));
+}
+
 // Initialize sortable functionality for task items
 function initSortable() {
     // Check if jQuery UI sortable is available
     if ($.fn.sortable) {
+        // 맨 위 목록만 바로 켜요. 하위 목록은 마우스나 손가락이 처음 올라올 때 켜요. (아래 ensureSubSortable)
         bindSortable($('#objective-tasks'), () => currentObjective);
-        $('#objective-tasks .qb-sub-list').each(function () {
-            const taskId = Number(this.id.replace('objective-task-sublist-', ''));
-            bindSortable($(this), () => getTaskById(taskId));
-        });
     } else {
         console.warn("jQuery UI sortable not available. Drag-and-drop task reordering is disabled.");
         // Add a small notice at the top of the task list
@@ -4072,6 +4146,7 @@ jQuery(async () => {
     $(document).on('click', '#objective-check-now', () => runBoardAction('달성 여부를 확인하는 중...', checkTaskCompleted));
     $(document).on('click', '#objective-complete-current', markTaskCompleted);
     $(document).on('click', '#objective-open-board', openQuestBoard);
+    $(document).on('pointerover mouseover', '#objective-tasks .qb-sub-list', ensureSubSortable);
     $(document).on('click', '#objective-trash-open', () => toggleTrashView(true));
     $(document).on('click', '#objective-trash-close', () => toggleTrashView(false));
     $(document).on('click', '.qb-trash-restore', onTrashRestoreClick);
@@ -4124,6 +4199,9 @@ jQuery(async () => {
     $(document).on('click', '#objective-genre-toggle', function () {
         const panel = $('#objective-genre-panel');
         const show = panel.prop('hidden');
+        if (show) {
+            renderGenrePanel(); // 처음 펼칠 때 그려요 (보드를 열 때는 그리지 않아요)
+        }
         panel.prop('hidden', !show);
         $(this).attr('aria-expanded', String(show));
     });
@@ -4241,7 +4319,7 @@ function collectKoTargets() {
 
 // 캐시에 있는 번역을 화면에 채웁니다. (AI 호출 없음)
 function renderKoView() {
-    if ($('#objective-quest-board').length === 0) {
+    if (koRenderSuspended || $('#objective-quest-board').length === 0) {
         return;
     }
     const on = isBoardKoOn();
@@ -4265,8 +4343,15 @@ function renderKoView() {
     $('#objective-current-quest-ko').text(bannerKo).prop('hidden', !bannerKo);
 
     for (const task of getAllDescendants(currentObjective)) {
+        const el = document.getElementById(`objective-task-ko-${task.id}`);
+        if (!el) {
+            continue;
+        }
         const ko = showFor(task.description);
-        $(`#objective-task-ko-${task.id}`).text(ko).prop('hidden', !ko);
+        if (el.textContent !== ko) {
+            el.textContent = ko;
+        }
+        el.hidden = !ko;
     }
 }
 
@@ -4605,6 +4690,11 @@ function countTrashedTasks(saved) {
     return 1 + (saved.children || []).reduce((sum, child) => sum + countTrashedTasks(child), 0);
 }
 
+function updateTrashCount() {
+    const count = getTrash().length;
+    $('#objective-trash-count').text(count > 0 ? count : '').prop('hidden', count === 0);
+}
+
 function renderTrash() {
     const trash = getTrash();
     $('#objective-trash-count').text(trash.length > 0 ? trash.length : '').prop('hidden', trash.length === 0);
@@ -4934,6 +5024,11 @@ function renderArchiveQuests(quests, showKo) {
         return `<li><div class="qb-archive-quest"><i class="fa-solid fa-circle-check"></i><span class="qb-archive-text">${escapeHtmlText(quest.t)}</span>${date}</div>${ko}${renderArchiveQuests(quest.c, showKo)}</li>`;
     }).join('');
     return `<ul class="qb-archive-quests">${items}</ul>`;
+}
+
+function updateArchiveCount() {
+    const count = getArchive().length;
+    $('#objective-archive-count').text(count > 0 ? count : '').prop('hidden', count === 0);
 }
 
 // 아카이브 목록과 개수 표시를 다시 그립니다.
@@ -5323,7 +5418,7 @@ function initQuestBoard() {
     $('#objective-auto-en').prop('checked', isAutoEnOn());
     $('#objective-goal-length').val(getGoalLength());
     $('#objective-goal-count').val(getGoalCount());
-    renderGenrePanel();
+    updateGenreSummary(); // 장르 패널 본문은 펼칠 때 그려요
     $('#objective-suggest-translate').prop('checked', isSuggestTranslateOn());
     koRetryBlocked = new Set();
     // 채팅이 없으면 화면만 보여 주고, 작업 버튼은 잠가요.
@@ -5333,12 +5428,12 @@ function initQuestBoard() {
         $('#objective-quest-board .qb-actions .qb-btn, #objective-quest-board .qb-footer .qb-btn').prop('disabled', true);
     }
     $('#objective-counter').text(checkCounter);
+    // updateUiTaskList가 배너 · 번역 칸까지 한 번에 갱신해요. (다시 부르지 않아요)
     updateUiTaskList();
-    renderArchive();
-    renderTrash();
+    // 아카이브 · 휴지통 목록은 화면을 열 때 그리고, 지금은 개수 표시만 맞춰요.
+    updateArchiveCount();
+    updateTrashCount();
     $('#objective-tasks').prop('hidden', hidden);
-    updateQuestBanner();
-    refreshKoView();
     if (objectiveSuggestions.length > 0 && !preview) {
         $('#objective-suggestions').prop('hidden', false);
         renderObjectiveSuggestions();

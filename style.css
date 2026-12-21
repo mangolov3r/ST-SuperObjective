@@ -1195,7 +1195,7 @@
     background: var(--bg-row-hover);
 }
 
-.objective-board .objective-task-item:has(> .qb-task-row .objective-task-highlight) {
+.objective-board .objective-task-item.is-current {
     background: var(--bg-current);
     border-color: var(--c-accent);
     box-shadow: var(--sh-current);
@@ -1753,7 +1753,7 @@
     border-bottom-color: var(--c-line);
 }
 
-.objective-board[data-qb-theme='glass'] .objective-task-item:has(> .qb-task-row .objective-task-highlight) {
+.objective-board[data-qb-theme='glass'] .objective-task-item.is-current {
     border-color: var(--c-line-strong);
 }
 
@@ -2031,7 +2031,7 @@
     border-color: #e8a0a8;
 }
 
-.objective-board[data-qb-theme='gryffindor'] .objective-task-item:has(> .qb-task-row .objective-task-highlight) {
+.objective-board[data-qb-theme='gryffindor'] .objective-task-item.is-current {
     border-color: #c8374a;
 }
 
@@ -2194,7 +2194,7 @@
     border: 2px dashed #1f7a4d;
 }
 
-.objective-board[data-qb-theme='christmas'] .objective-task-item:nth-child(odd):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
+.objective-board[data-qb-theme='christmas'] .objective-task-item:nth-child(odd):not(.is-done):not(.is-current) {
     background: #fffafa;
 }
 
@@ -2334,7 +2334,7 @@
     border: 2.5px dashed #e3c3a0;
 }
 
-.objective-board[data-qb-theme='bear'] .objective-task-item:nth-child(even):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
+.objective-board[data-qb-theme='bear'] .objective-task-item:nth-child(even):not(.is-done):not(.is-current) {
     background: #fffaf3;
 }
 
@@ -2459,27 +2459,27 @@
 }
 
 /* 알록달록 파스텔 행 */
-.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 1):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
+.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 1):not(.is-done):not(.is-current) {
     background: #fff1f8;
     border-color: #ffd3e8;
 }
 
-.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 2):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
+.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 2):not(.is-done):not(.is-current) {
     background: #eff7ff;
     border-color: #cfe5ff;
 }
 
-.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 3):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
+.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n + 3):not(.is-done):not(.is-current) {
     background: #fffbe6;
     border-color: #fff0a8;
 }
 
-.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n):not(.is-done):not(:has(> .qb-task-row .objective-task-highlight)) {
+.objective-board[data-qb-theme='candy'] .objective-task-item:nth-child(4n):not(.is-done):not(.is-current) {
     background: #f1fcf6;
     border-color: #c9f1dc;
 }
 
-.objective-board[data-qb-theme='candy'] .objective-task-item:has(> .qb-task-row .objective-task-highlight) {
+.objective-board[data-qb-theme='candy'] .objective-task-item.is-current {
     border-color: #ffd94d;
 }
 
@@ -2936,7 +2936,7 @@
 }
 
 
-/* ---------- 완료한 퀘스트 구분선 (ko.15.2) ---------- */
+/* ---------- 완료한 퀘스트 구분선 (ko.2.1) ---------- */
 .objective-board .qb-done-divider {
     display: flex;
     align-items: center;
@@ -2955,7 +2955,7 @@
     border-top: 1.5px dashed var(--c-done-line);
 }
 
-/* ---------- 아카이브 (ko.15.2) ---------- */
+/* ---------- 아카이브 (ko.2.1) ---------- */
 .objective-board .qb-badge {
     min-width: 16px;
     padding: 0 5px;
@@ -3055,7 +3055,7 @@
 }
 
 
-/* ---------- 하위 목표 접기/펴기 (ko.16.2) ---------- */
+/* ---------- 하위 목표 접기/펴기 (ko.3.2) ---------- */
 .objective-board .qb-subtree {
     grid-column: 1 / -1;
     grid-row: 4;
@@ -3099,7 +3099,7 @@
 }
 
 
-/* ---------- 휴지통 (ko.16.3) ---------- */
+/* ---------- 휴지통 (ko.3.3) ---------- */
 .objective-board .qb-trash-entry {
     margin: 0 0 7px;
     padding: 8px 10px;
@@ -3127,7 +3127,7 @@
 }
 
 
-/* ---------- 생성 개수 · 장르/분위기 (ko.16.4) ---------- */
+/* ---------- 생성 개수 · 장르/분위기 (ko.3.4) ---------- */
 .objective-board .qb-genopts {
     display: flex;
     flex-wrap: wrap;
