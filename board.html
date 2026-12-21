@@ -62,6 +62,23 @@
             <span id="objective-goal-ko-text" class="qb-ko-text"></span>
         </div>
 
+        <!-- 생성 옵션: 개수 · 장르/분위기 -->
+        <div class="qb-genopts">
+            <label class="qb-theme-pick" title="세부 목표를 한 번에 몇 개 만들지 정해요">
+                <i class="fa-solid fa-list-ol"></i>
+                <select id="objective-goal-count" class="qb-theme-select" aria-label="목표 생성 개수">
+                    <option value="short">짧게 · 3~5개</option>
+                    <option value="medium">보통 · 6~8개</option>
+                    <option value="long">길게 · 10~15개</option>
+                </select>
+            </label>
+            <button id="objective-genre-toggle" class="qb-btn qb-btn-small" type="button" aria-expanded="false"
+                title="목표를 만들 때 참고할 장르와 분위기를 골라요. 여러 개 선택할 수 있어요">
+                <i class="fa-solid fa-masks-theater"></i><span id="objective-genre-summary">장르 · 분위기 선택</span>
+            </button>
+        </div>
+        <div id="objective-genre-panel" class="qb-genre-panel" hidden></div>
+
         <div class="qb-actions">
             <button id="objective-suggest" class="qb-btn" type="button"
                 title="지금까지의 대화와 캐릭터를 바탕으로 최종 목표 3개를 추천해요. 입력창에 진행 방향이나 지시사항을 적어 두면 반영해요">

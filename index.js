@@ -88,7 +88,7 @@ let objectivePrompts = { ...defaultPrompts };
 //###############################//
 // 완료 체크 · 번역 같은 간단한 작업(과 원하는 작업)에 쓸 API(연결 프로필)를 따로 고를 수 있어요.
 // 비워 두면 지금 연결된 메인 API를 그대로 써요. (채팅 응답과 목표 주입은 항상 메인 API)
-const API_MAX_TOKENS = 2048;
+const API_MAX_TOKENS = 4096;
 
 // 별도 API를 쓸 작업. 기본은 간단한 작업(완료 체크, 번역)만 켜져 있어요.
 const API_TASK_DEFAULTS = { check: true, translate: true, suggest: false, generate: false };
@@ -369,6 +369,113 @@ function substituteParamsPrompts(content, substituteGlobal) {
 
 // Call Quiet Generate to create task list using character context, then convert to tasks. Should not be called much.
 // ----- 목표 문장 길이 (짧게 / 중간 / 길게) -----
+// ----- 생성 개수 · 장르/분위기 (ko.16.4) -----
+const GOAL_COUNTS = {
+    short: { min: 3, max: 5, label: '짧게' },
+    medium: { min: 6, max: 8, label: '보통' },
+    long: { min: 10, max: 15, label: '길게' },
+};
+
+function getGoalCount() {
+    const saved = extension_settings.objective?.goalCount;
+    return Object.hasOwn(GOAL_COUNTS, saved) ? saved : 'medium';
+}
+
+// [한국어 표시, 영어 표시]. 저장은 한국어 표시로 해요.
+const GENRE_OPTIONS = [
+    ['로맨스', 'romance'], ['로맨틱 코미디', 'romantic comedy'], ['판타지', 'fantasy'], ['다크 판타지', 'dark fantasy'],
+    ['현대 판타지', 'urban fantasy'], ['무협·선협', 'wuxia / xianxia'], ['미스터리·추리', 'mystery / detective'],
+    ['스릴러·서스펜스', 'thriller / suspense'], ['공포·호러', 'horror'], ['SF', 'science fiction'], ['사이버펑크', 'cyberpunk'],
+    ['스팀펑크', 'steampunk'], ['포스트 아포칼립스', 'post-apocalyptic'], ['서바이벌', 'survival'], ['일상·힐링', 'slice of life / healing'],
+    ['학원물', 'school life'], ['모험·탐험', 'adventure / exploration'], ['액션', 'action'], ['정치·궁정 음모', 'political / court intrigue'],
+    ['역사·시대극', 'historical drama'], ['범죄·느와르', 'crime / noir'], ['성장물', 'coming-of-age'], ['휴먼 드라마', 'human drama'],
+    ['가족·치유', 'family / healing'], ['코미디', 'comedy'],
+];
+const MOOD_OPTIONS = [
+    ['따뜻한', 'warm'], ['달달한', 'sweet'], ['설레는', 'fluttering'], ['애틋한·절절한', 'yearning / poignant'],
+    ['코믹·유쾌한', 'comic / cheerful'], ['아기자기한', 'cozy and cute'], ['잔잔한', 'calm and gentle'], ['서정적인', 'lyrical'],
+    ['몽환적인', 'dreamlike'], ['신비로운', 'mysterious'], ['긴장감 있는', 'tense'], ['스릴 넘치는', 'thrilling'],
+    ['어두운·음울한', 'dark / gloomy'], ['묵직한', 'weighty'], ['비극적인', 'tragic'], ['쓸쓸한', 'lonely / desolate'],
+    ['고독한', 'solitary'], ['거친·잔혹한', 'gritty / brutal'], ['희망찬', 'hopeful'], ['천천히 쌓이는(슬로우번)', 'slow-burn'],
+];
+
+function getGenreMood() {
+    const saved = extension_settings.objective?.genreMood ?? {};
+    return {
+        genre: Array.isArray(saved.genre) ? saved.genre : [],
+        mood: Array.isArray(saved.mood) ? saved.mood : [],
+        custom: typeof saved.custom === 'string' ? saved.custom : '',
+    };
+}
+
+function cleanCustomGenre(text) {
+    return String(text ?? '').replace(/[{}\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+function saveGenreMood(value) {
+    extension_settings.objective.genreMood = value;
+    saveSettingsDebounced();
+    updateGenreSummary();
+}
+
+// 버튼에 보여 줄 요약 문구
+function updateGenreSummary() {
+    const { genre, mood, custom } = getGenreMood();
+    const all = [...genre, ...mood, ...cleanCustomGenre(custom).split(',').map(x => x.trim()).filter(Boolean)];
+    const text = all.length === 0
+        ? '장르 · 분위기 선택'
+        : `${all.slice(0, 3).join(' · ')}${all.length > 3 ? ` 외 ${all.length - 3}` : ''}`;
+    $('#objective-genre-summary').text(text);
+    $('#objective-genre-toggle').toggleClass('qb-has-selection', all.length > 0);
+}
+
+function renderGenrePanel() {
+    const panel = $('#objective-genre-panel');
+    if (panel.length === 0) {
+        return;
+    }
+    const { genre, mood, custom } = getGenreMood();
+    const chips = (group, options, selected) => options.map(([ko]) => `
+        <label class="qb-chip"><input type="checkbox" data-group="${group}" value="${escapeHtmlText(ko)}" ${selected.includes(ko) ? 'checked' : ''}><span>${escapeHtmlText(ko)}</span></label>`).join('');
+    panel.html(`
+        <div class="qb-genre-group"><div class="qb-genre-title">장르 <small>(여러 개 선택 가능)</small></div><div class="qb-chips">${chips('genre', GENRE_OPTIONS, genre)}</div></div>
+        <div class="qb-genre-group"><div class="qb-genre-title">분위기 <small>(여러 개 선택 가능)</small></div><div class="qb-chips">${chips('mood', MOOD_OPTIONS, mood)}</div></div>
+        <div class="qb-genre-group">
+            <div class="qb-genre-title">직접 입력 <small>(쉼표로 구분)</small></div>
+            <input id="objective-genre-custom" class="qb-genre-input" type="text" maxlength="200" placeholder="예: 궁중 로맨스, 복수극, 계약 관계" value="${escapeHtmlText(custom)}">
+        </div>
+        <div class="qb-actions">
+            <button id="objective-genre-clear" class="qb-btn qb-btn-small" type="button"><i class="fa-solid fa-eraser"></i><span>선택 해제</span></button>
+            <button id="objective-genre-close" class="qb-btn qb-btn-small" type="button"><span>닫기</span></button>
+        </div>`);
+    updateGenreSummary();
+}
+
+// 목표 생성 · 메인 목표 추천 프롬프트에 붙는 장르/분위기 참고 지시
+function genreDirective(useKorean) {
+    const { genre, mood, custom } = getGenreMood();
+    const pick = (list, options, index) => list.map(ko => (options.find(o => o[0] === ko) ?? [ko, ko])[index]);
+    const idx = useKorean ? 0 : 1;
+    const genres = pick(genre, GENRE_OPTIONS, idx);
+    const moods = pick(mood, MOOD_OPTIONS, idx);
+    const extra = cleanCustomGenre(custom);
+    if (genres.length === 0 && moods.length === 0 && !extra) {
+        return '';
+    }
+    if (useKorean) {
+        const parts = [];
+        if (genres.length > 0) parts.push(`장르: ${genres.join(', ')}`);
+        if (moods.length > 0) parts.push(`분위기: ${moods.join(', ')}`);
+        if (extra) parts.push(`추가 요청: ${extra}`);
+        return `\n\n[장르와 분위기] 목표를 만들 때 다음을 참고하세요. ${parts.join(' / ')}. 여러 개를 골랐다면 한 가지에 치우치지 말고 자연스럽게 섞으세요. 단, 이미 정해진 세계관과 캐릭터 설정, 지금까지의 대화와 충돌하면 안 돼요. 장르와 분위기는 사건의 성격과 전개에 반영하고, 목표 문장에 장르 이름이나 분위기 단어를 그대로 쓰지는 마세요.`;
+    }
+    const parts = [];
+    if (genres.length > 0) parts.push(`Genre: ${genres.join(', ')}`);
+    if (moods.length > 0) parts.push(`Mood: ${moods.join(', ')}`);
+    if (extra) parts.push(`Extra request: ${extra}`);
+    return `\n\n[Genre and mood] Take the following into account when creating the goals. ${parts.join(' / ')}. If several are chosen, blend them naturally instead of favoring only one. Never conflict with the established setting, the characters, or the conversation so far. Reflect the genre and mood in the nature and development of events, but do not write the genre name or mood words literally in the goal text.`;
+}
+
 const GOAL_LENGTHS = ['short', 'medium', 'long'];
 
 function getGoalLength() {
@@ -483,7 +590,14 @@ function buildChecklistContext(task, useKorean) {
 // kind: 'main'(메인 목표) | 'task'(세부 목표). node: 세부 목표를 만들 상위 목표(현재 보고 있는 목표)
 // 프롬프트 뒤에 붙이는 규모 · 문체 · 길이 지시문. 길이는 문장 하나에 쓰는 단어 수로 제한해요.
 function goalLengthDirective(kind, useKorean, node = null) {
+    return goalLengthDirectiveCore(kind, useKorean, node) + genreDirective(useKorean);
+}
+
+function goalLengthDirectiveCore(kind, useKorean, node = null) {
     const level = getGoalLength();
+    const countRange = GOAL_COUNTS[getGoalCount()];
+    const countKo = `${countRange.min}~${countRange.max}개를 만드세요. (이 개수를 지키세요)`;
+    const countEn = `exactly ${countRange.min} to ${countRange.max}`;
     const isMain = kind === 'main';
     const noun = isMain ? 'objective' : 'task';
     // 세부 목표를 만들 때: 메인 목표 바로 아래면 중기 목표, 그 아래부터는 단기 목표
@@ -495,8 +609,8 @@ function goalLengthDirective(kind, useKorean, node = null) {
         const style = isMain
             ? `메인 목표는 이야기 속 시간으로 최소 6개월 이상 걸리는 굵직한 장기 목표(큰 사건)로 쓰세요. 추상적이거나 시적인 표현 대신 포괄적이면서도 현실적이고 구체적으로, 이야기 속에서 실제로 이룰 수 있는 대상, 장소, 결과가 드러나야 해요. (좋은 예: \"대상 행렬을 습격한 범인을 찾아 항구 도시의 안전을 되찾는다\", 나쁜 예: \"진실을 향해 나아간다\")`
             : isMid
-                ? `이 목록의 세부 목표는 위 메인 목표에 포함되는 중기 목표입니다. 이야기 속 시간으로 대략 일주일에서 3개월 안에 끝낼 수 있는, 적당히 큰 사건이어야 해요. 시간 순서대로 이어지며 마지막 항목이 메인 목표를 달성하게 해야 하고, 메인 목표 자체를 항목으로 반복하지 마세요. 구체적이고 행동 위주의 현실적인 결과가 있어야 하며, \"이해한다\", \"고민한다\", \"관계를 깊게 한다\" 같은 모호한 표현은 쓰지 마세요. 5~8개 정도 만드세요. (좋은 예: \"항구 길드의 장부를 확보해 밀수 조직의 자금줄을 밝혀낸다\", 나쁜 예: \"길드와의 관계를 탐색한다\")`
-                : `이 목록의 세부 목표는 위 중기 목표에 포함되는 초단기 목표입니다. 이야기 속 시간으로 하루 안, 또는 몇 시간 안에 끝나는 한두 장면 분량의 행동이어야 해요. 시간 순서대로 이어지며 마지막 항목이 상위 목표를 달성하게 해야 하고, 상위 목표 자체를 항목으로 반복하지 마세요. 누가 무엇을 어디서 하는지 눈에 보이는 행동으로 시작하고, 끝났는지 판단할 수 있는 결과가 있어야 해요. \"이해한다\", \"고민한다\", \"분위기를 만든다\" 같은 모호한 표현은 쓰지 마세요. 4~7개 정도 만드세요. (좋은 예: \"창고 열쇠를 가진 상인을 찾아가 장부를 보여 달라고 요청한다\", 나쁜 예: \"상인과의 관계를 탐색한다\")`;
+                ? `이 목록의 세부 목표는 위 메인 목표에 포함되는 중기 목표입니다. 이야기 속 시간으로 대략 일주일에서 3개월 안에 끝낼 수 있는, 적당히 큰 사건이어야 해요. 시간 순서대로 이어지며 마지막 항목이 메인 목표를 달성하게 해야 하고, 메인 목표 자체를 항목으로 반복하지 마세요. 구체적이고 행동 위주의 현실적인 결과가 있어야 하며, \"이해한다\", \"고민한다\", \"관계를 깊게 한다\" 같은 모호한 표현은 쓰지 마세요. ${countKo} (좋은 예: \"항구 길드의 장부를 확보해 밀수 조직의 자금줄을 밝혀낸다\", 나쁜 예: \"길드와의 관계를 탐색한다\")`
+                : `이 목록의 세부 목표는 위 중기 목표에 포함되는 초단기 목표입니다. 이야기 속 시간으로 하루 안, 또는 몇 시간 안에 끝나는 한두 장면 분량의 행동이어야 해요. 시간 순서대로 이어지며 마지막 항목이 상위 목표를 달성하게 해야 하고, 상위 목표 자체를 항목으로 반복하지 마세요. 누가 무엇을 어디서 하는지 눈에 보이는 행동으로 시작하고, 끝났는지 판단할 수 있는 결과가 있어야 해요. \"이해한다\", \"고민한다\", \"분위기를 만든다\" 같은 모호한 표현은 쓰지 마세요. ${countKo} (좋은 예: \"창고 열쇠를 가진 상인을 찾아가 장부를 보여 달라고 요청한다\", 나쁜 예: \"상인과의 관계를 탐색한다\")`;
         const rule = {
             short: isMain
                 ? `간결하게 쓰되 두 문장까지 허용돼요. 문장 하나는 공백 포함 35자 이내로 쓰세요.`
@@ -509,8 +623,8 @@ function goalLengthDirective(kind, useKorean, node = null) {
     const style = isMain
         ? `Make the objective a major long-term goal (a big event) that takes at least six months of story time. Make it comprehensive yet realistic and concrete, never abstract or poetic. It must name a real target, place, or outcome that can actually be achieved in the story. (Good: "Find who ambushed the caravan and restore safety to the harbor city." Bad: "Journey toward the truth.")`
         : isMid
-            ? `The tasks in this list are MID-TERM goals contained within the objective above. Each must be a reasonably big event that can be finished in roughly one week to three months of story time. Order them chronologically so that the last one achieves the objective, and do not repeat the objective itself as a task. Each needs a concrete, action-oriented, realistic outcome. Avoid vague verbs such as understand, ponder, explore, or deepen the bond. Write about 5 to 8 tasks. (Good: "Obtain the harbor guild's ledger and expose the smugglers' funding." Bad: "Explore the relationship with the guild.")`
-            : `The tasks in this list are VERY SHORT-TERM goals contained within the goal above. Each must be an action that can be finished within a single day, or even within a few hours of story time (one or two scenes). Order them chronologically so that the last one achieves the parent goal, and do not repeat the parent goal itself as a task. Start with a visible action, make clear who does what and where, and give an outcome you could check was done. Avoid vague verbs such as understand, ponder, explore feelings, or set the mood. Write about 4 to 7 tasks. (Good: "Visit the merchant who holds the warehouse key and ask to see his ledger." Bad: "Explore the relationship with the merchant.")`;
+            ? `The tasks in this list are MID-TERM goals contained within the objective above. Each must be a reasonably big event that can be finished in roughly one week to three months of story time. Order them chronologically so that the last one achieves the objective, and do not repeat the objective itself as a task. Each needs a concrete, action-oriented, realistic outcome. Avoid vague verbs such as understand, ponder, explore, or deepen the bond. Write ${countEn} tasks. (Good: "Obtain the harbor guild's ledger and expose the smugglers' funding." Bad: "Explore the relationship with the guild.")`
+            : `The tasks in this list are VERY SHORT-TERM goals contained within the goal above. Each must be an action that can be finished within a single day, or even within a few hours of story time (one or two scenes). Order them chronologically so that the last one achieves the parent goal, and do not repeat the parent goal itself as a task. Start with a visible action, make clear who does what and where, and give an outcome you could check was done. Avoid vague verbs such as understand, ponder, explore feelings, or set the mood. Write ${countEn} tasks. (Good: "Visit the merchant who holds the warehouse key and ask to see his ledger." Bad: "Explore the relationship with the merchant.")`;
     const rule = {
         short: isMain
             ? `Be concise: up to two sentences are allowed, and each sentence must be at most 14 words.`
@@ -3832,6 +3946,46 @@ jQuery(async () => {
     });
     $(document).on('click', '.qb-editor-save', saveActiveEditor);
     $(document).on('click', '.qb-editor-cancel', closeActiveEditor);
+    $(document).on('change', '#objective-goal-count', function () {
+        const value = String($(this).val());
+        extension_settings.objective.goalCount = Object.hasOwn(GOAL_COUNTS, value) ? value : 'medium';
+        saveSettingsDebounced();
+    });
+    $(document).on('click', '#objective-genre-toggle', function () {
+        const panel = $('#objective-genre-panel');
+        const show = panel.prop('hidden');
+        panel.prop('hidden', !show);
+        $(this).attr('aria-expanded', String(show));
+    });
+    $(document).on('click', '#objective-genre-close', () => {
+        $('#objective-genre-panel').prop('hidden', true);
+        $('#objective-genre-toggle').attr('aria-expanded', 'false');
+    });
+    $(document).on('change', '#objective-genre-panel .qb-chip input', function () {
+        const state = getGenreMood();
+        const group = String($(this).attr('data-group'));
+        if (group !== 'genre' && group !== 'mood') {
+            return;
+        }
+        const value = String($(this).val());
+        const set = new Set(state[group]);
+        if ($(this).prop('checked')) {
+            set.add(value);
+        } else {
+            set.delete(value);
+        }
+        state[group] = [...set];
+        saveGenreMood(state);
+    });
+    $(document).on('input', '#objective-genre-custom', function () {
+        const state = getGenreMood();
+        state.custom = String($(this).val() ?? '').slice(0, 200);
+        saveGenreMood(state);
+    });
+    $(document).on('click', '#objective-genre-clear', () => {
+        saveGenreMood({ genre: [], mood: [], custom: '' });
+        renderGenrePanel();
+    });
     $(document).on('change', '#objective-goal-length', function () {
         const value = String($(this).val());
         extension_settings.objective.goalLength = GOAL_LENGTHS.includes(value) ? value : 'short';
@@ -4997,6 +5151,8 @@ function initQuestBoard() {
     $('#objective-view-ko').prop('checked', isBoardKoOn());
     $('#objective-auto-en').prop('checked', isAutoEnOn());
     $('#objective-goal-length').val(getGoalLength());
+    $('#objective-goal-count').val(getGoalCount());
+    renderGenrePanel();
     $('#objective-suggest-translate').prop('checked', isSuggestTranslateOn());
     koRetryBlocked = new Set();
     // 채팅이 없으면 화면만 보여 주고, 작업 버튼은 잠가요.

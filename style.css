@@ -3125,3 +3125,101 @@
 .objective-board .qb-trash-entry .qb-archive-tools {
     margin-top: 6px;
 }
+
+
+/* ---------- 생성 개수 · 장르/분위기 (ko.16.4) ---------- */
+.objective-board .qb-genopts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0;
+}
+
+.objective-board .qb-genopts .qb-btn {
+    max-width: 100%;
+    min-width: 0;
+}
+
+.objective-board .qb-genopts .qb-btn span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.objective-board .qb-genopts .qb-has-selection {
+    color: var(--c-accent-ink);
+    background: var(--c-accent-soft);
+}
+
+.objective-board .qb-genre-panel {
+    margin: 0 0 8px;
+    padding: 8px 10px;
+    background: var(--bg-row);
+    border: var(--bd-w) var(--bd-style) var(--c-line);
+    border-radius: var(--r-row);
+}
+
+.objective-board .qb-genre-panel[hidden] {
+    display: none !important;
+}
+
+.objective-board .qb-genre-group {
+    margin-bottom: 8px;
+}
+
+.objective-board .qb-genre-title {
+    margin-bottom: 4px;
+    font-size: var(--fs-sm);
+    font-weight: 700;
+}
+
+.objective-board .qb-genre-title small {
+    color: var(--c-mute);
+    font-weight: 400;
+}
+
+.objective-board .qb-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.objective-board .qb-chip {
+    position: relative;
+    margin: 0;
+    cursor: pointer;
+}
+
+.objective-board .qb-chip input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.objective-board .qb-chip span {
+    display: inline-block;
+    padding: 3px 9px;
+    border: var(--bd-w) var(--bd-style) var(--c-line);
+    border-radius: 999px;
+    color: var(--c-mute);
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+    user-select: none;
+}
+
+.objective-board .qb-chip input:checked + span {
+    color: var(--c-accent-ink);
+    background: var(--c-accent-soft);
+    font-weight: 700;
+}
+
+.objective-board .qb-chip input:focus-visible + span {
+    outline: 2px solid var(--c-accent-ink);
+    outline-offset: 1px;
+}
+
+.objective-board .qb-genre-input {
+    width: 100%;
+    box-sizing: border-box;
+}
